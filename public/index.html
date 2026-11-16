@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Baykuş Oyunlar</title>
+<meta name="description" content="Baykuş'un oyunları: tarayıcıda hemen oyna.">
+<link rel="icon" href="/img/logo.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header><div class="wrap"><img src="/img/logo.png" alt=""><a class="brand" href="/">BAYKUŞ</a><nav>Oyunlar</nav></div></header>
+<main class="wrap">
+  <section class="hero">
+    <h1>Oyunlar<span>.</span></h1>
+    <p>Baykuş'un yaptığı oyunlar. İndirmeden, tarayıcında hemen oyna.</p>
+  </section>
+  <section class="grid" id="list"><p class="empty">Oyunlar yükleniyor…</p></section>
+</main>
+<footer><div class="wrap">© Baykuş</div></footer>
+<script src="/site.js"></script>
+<script>
+(async () => {
+  const list = document.getElementById("list");
+  try {
+    const games = await sb("games?select=slug,title,tagline,genre,price,cover_url&order=created_at.desc");
+    if (!games.length) { list.innerHTML = '<p class="empty">Henüz oyun yok.</p>'; return; }
+    list.innerHTML = games.map(g => `
+      <a class="card" href="/oyun.html?g=${encodeURIComponent(g.slug)}">
+        <img src="${esc(g.cover_url || "/img/" + g.slug + ".jpg")}" alt="${esc(g.title)}" loading="lazy">
+        <div class="body"><h2>${esc(g.title)}</h2><p>${esc(g.tagline)}</p>
+        <div class="tags">${g.genre ? `<span class="tag">${esc(g.genre)}</span>` : ""}${g.price ? `<span class="tag">${esc(g.price)}</span>` : ""}</div></div>
+      </a>`).join("");
+  } catch (e) { list.innerHTML = '<p class="empty">Oyunlar yüklenemedi. Sayfayı yenile.</p>'; }
+})();
+</script>
+</body>
+</html>

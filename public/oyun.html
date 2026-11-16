@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oyun — Baykuş Oyunlar</title>
+<link rel="icon" href="/img/logo.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header><div class="wrap"><img src="/img/logo.png" alt=""><a class="brand" href="/">BAYKUŞ</a><nav><a href="/">← Tüm oyunlar</a></nav></div></header>
+<main class="wrap" id="page"><p class="empty" style="padding:40px 0">Yükleniyor…</p></main>
+<footer><div class="wrap">© Baykuş</div></footer>
+<script src="/site.js"></script>
+<script>
+(async () => {
+  const page = document.getElementById("page");
+  const slug = new URLSearchParams(location.search).get("g") || "";
+  let g;
+  try { [g] = await sb("games?select=*&slug=eq." + encodeURIComponent(slug)); } catch (_) {}
+  if (!g) { page.innerHTML = '<p class="empty" style="padding:40px 0">Oyun bulunamadı. <a href="/">Tüm oyunlara dön</a></p>'; return; }
+  document.title = g.title + " — Baykuş Oyunlar";
+  page.innerHTML = `
+    <div class="game">
+      <div>
+        <img class="cover" src="${esc(g.cover_url || "/img/" + g.slug + ".jpg")}" alt="${esc(g.title)}">
+        <div class="box"><h3>Yorumlar</h3>
+          <form id="cform"><input id="cname" maxlength="40" placeholder="Adın" required><textarea id="cbody" maxlength="500" rows="3" placeholder="Oyun hakkında ne düşünüyorsun?" required></textarea><button class="btn" type="submit">Gönder</button></form>
+          <div id="clist"></div></div>
+      </div>
+      <div>
+        <h1>${esc(g.title)}</h1><p class="tagline">${esc(g.tagline)}</p>
+        <div class="tags">${g.genre ? `<span class="tag">${esc(g.genre)}</span>` : ""}${g.price ? `<span class="tag">${esc(g.price)}</span>` : ""}</div>
+        <div class="actions">
+          ${g.play_url ? `<a class="btn" href="${esc(g.play_url)}">Oyna</a>` : ""}
+          ${g.download_url ? `<a class="btn ghost" href="${esc(g.download_url)}">İndir</a>` : ""}
+          <button class="btn ghost like" id="like" type="button">♥ <span id="lc">0</span></button>
+        </div>
+        <p>${esc(g.description)}</p>
+        <p class="keys">Kontroller: WASD yürü · Shift koş · E konuş / bin · Q eşyalar · V kamera · M harita · Esc menü</p>
+      </div>
+    </div>`;
+
+  const me = visitorId(), likeBtn = document.getElementById("like"), lc = document.getElementById("lc");
+  async function loadLikes() {
+    const rows = await sb("likes?select=visitor&game_id=eq." + g.id);
+    lc.textContent = rows.length; likeBtn.classList.toggle("on", rows.some(r => r.visitor === me));
+  }
+  likeBtn.onclick = async () => {
+    if (likeBtn.classList.contains("on")) return;
+    try { await sb("likes", { method: "POST", body: JSON.stringify({ game_id: g.id, visitor: me }), headers: { Prefer: "return=minimal" } }); } catch (_) {}
+    loadLikes();
+  };
+
+  const clist = document.getElementById("clist");
+  async function loadComments() {
+    const rows = await sb("comments?select=name,body,created_at&order=created_at.desc&limit=50&game_id=eq." + g.id);
+    clist.innerHTML = rows.length ? rows.map(c => `<div class="comment"><b>${esc(c.name)}</b><small>${new Date(c.created_at).toLocaleDateString("tr-TR")}</small><p>${esc(c.body)}</p></div>`).join("") : '<p class="empty">İlk yorumu sen yaz.</p>';
+  }
+  document.getElementById("cform").onsubmit = async e => {
+    e.preventDefault();
+    const name = document.getElementById("cname").value.trim(), body = document.getElementById("cbody").value.trim();
+    if (!name || !body) return;
+    try { await sb("comments", { method: "POST", body: JSON.stringify({ game_id: g.id, name, body }), headers: { Prefer: "return=minimal" } }); document.getElementById("cbody").value = ""; loadComments(); }
+    catch (_) { alert("Yorum gönderilemedi, tekrar dene."); }
+  };
+  loadLikes(); loadComments();
+})();
+</script>
+</body>
+</html>
