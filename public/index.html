@@ -23,7 +23,9 @@
 (async () => {
   const list = document.getElementById("list");
   try {
-    const games = await sb("games?select=slug,title,tagline,genre,price,cover_url&order=created_at.desc");
+    let games = [];
+    try { games = await sb("games?select=slug,title,tagline,genre,price,cover_url&order=created_at.desc"); } catch (_) {}
+    if (!games || !games.length) games = FALLBACK_GAMES;
     if (!games.length) { list.innerHTML = '<p class="empty">Henüz oyun yok.</p>'; return; }
     list.innerHTML = games.map(g => `
       <a class="card" href="/oyun.html?g=${encodeURIComponent(g.slug)}">

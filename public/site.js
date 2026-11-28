@@ -24,3 +24,10 @@ function visitorId() {
 function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
+
+// Veritabanına ulaşılamazsa bile oyunlar sitede görünsün
+const FALLBACK_GAMES = [{
+  id: 1, slug: "iki-yaka", title: "İki Yaka", tagline: "İstanbul'u iki yakasıyla gez.",
+  description: "Beşiktaş'tan Eminönü'ne, Üsküdar'dan Kadıköy'e: iki yakayı vapurla, arabayla, motorla ve helikopterle dolaş. Simitçiden çaycıya, köprüdeki balıkçıya kadar şehrin insanlarıyla tanış, görevleri tamamla.",
+  genre: "Açık dünya", price: "Ücretsiz (tarayıcı)", play_url: "/games/iki-yaka/", download_url: "", cover_url: ""
+}];

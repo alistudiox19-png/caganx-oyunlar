@@ -18,6 +18,7 @@
   const slug = new URLSearchParams(location.search).get("g") || "";
   let g;
   try { [g] = await sb("games?select=*&slug=eq." + encodeURIComponent(slug)); } catch (_) {}
+  if (!g) g = FALLBACK_GAMES.find(x => x.slug === slug);
   if (!g) { page.innerHTML = '<p class="empty" style="padding:40px 0">Oyun bulunamadı. <a href="/">Tüm oyunlara dön</a></p>'; return; }
   document.title = g.title + " — CaganX Oyunlar";
   page.innerHTML = `
@@ -43,7 +44,7 @@
 
   const me = visitorId(), likeBtn = document.getElementById("like"), lc = document.getElementById("lc");
   async function loadLikes() {
-    const rows = await sb("likes?select=visitor&game_id=eq." + g.id);
+    let rows = []; try { rows = await sb("likes?select=visitor&game_id=eq." + g.id); } catch (_) {}
     lc.textContent = rows.length; likeBtn.classList.toggle("on", rows.some(r => r.visitor === me));
   }
   likeBtn.onclick = async () => {
@@ -54,7 +55,7 @@
 
   const clist = document.getElementById("clist");
   async function loadComments() {
-    const rows = await sb("comments?select=name,body,created_at&order=created_at.desc&limit=50&game_id=eq." + g.id);
+    let rows = []; try { rows = await sb("comments?select=name,body,created_at&order=created_at.desc&limit=50&game_id=eq." + g.id); } catch (_) {}
     clist.innerHTML = rows.length ? rows.map(c => `<div class="comment"><b>${esc(c.name)}</b><small>${new Date(c.created_at).toLocaleDateString("tr-TR")}</small><p>${esc(c.body)}</p></div>`).join("") : '<p class="empty">İlk yorumu sen yaz.</p>';
   }
   document.getElementById("cform").onsubmit = async e => {
