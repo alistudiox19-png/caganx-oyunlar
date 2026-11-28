@@ -172,7 +172,7 @@ canvas#view { display: block; width: 100%; height: 100%; }
 <div class="hud" id="mapwrap"><canvas id="minimap" width="340" height="340"></canvas><div id="clock">18:00</div></div>
 <div class="hud" id="prompt" hidden></div>
 <div class="hud" id="dialog" hidden><div class="who" id="dwho"></div><div class="line" id="dline"></div><div class="next">E / tıkla: devam</div></div>
-<div class="hud help" id="help"><kbd>WASD</kbd>yürü <kbd>Shift</kbd>koş <kbd>Boşluk</kbd>zıpla <kbd>E</kbd>konuş / vapur / araba <kbd>Q</kbd>eşyalar <kbd>V</kbd>kamera <kbd>M</kbd>harita <kbd>Esc</kbd>menü</div>
+<div class="hud help" id="help"><kbd>WASD</kbd>yürü <kbd>Shift</kbd>koş <kbd>Boşluk</kbd>zıpla <kbd>E</kbd>konuş / vapur / araba <kbd>Q</kbd>eşyalar <kbd>V</kbd>kamera <kbd>G</kbd>sokak oyunu <kbd>M</kbd>harita <kbd>Esc</kbd>menü</div>
 <div class="hud" id="speedo" hidden><small>km/s</small><b id="kmh">0</b><div class="drift" id="driftTxt"></div></div>
 <div class="hud" id="fps" hidden></div>
 <div class="hud" id="camToast" hidden></div>
@@ -203,7 +203,7 @@ canvas#view { display: block; width: 100%; height: 100%; }
       <div class="row"><label for="optInvert">Dikey bakışı ters çevir</label><input type="checkbox" id="optInvert"></div>
       <div class="row"><label for="optRain">Yağmur</label><input type="checkbox" id="optRain"></div>
     </div>
-    <div class="keys"><kbd>WASD</kbd>yürü / sür <kbd>Shift</kbd>koş <kbd>Boşluk</kbd>zıpla / el freni (drift) <kbd>E</kbd>konuş, vapur, bin · araçta korna <kbd>F</kbd>araçtan in <kbd>V</kbd>kamera açısı · Helikopter: <kbd>Boşluk</kbd>yüksel <kbd>Shift</kbd>alçal <kbd>M</kbd>harita <kbd>R</kbd>yağmur <kbd>Esc</kbd>menü</div>
+    <div class="keys"><kbd>WASD</kbd>yürü / sür <kbd>Shift</kbd>koş <kbd>Boşluk</kbd>zıpla / el freni (drift) <kbd>E</kbd>konuş, vapur, bin · araçta korna <kbd>F</kbd>araçtan in <kbd>V</kbd>kamera açısı <kbd>G</kbd>sokak oyunu (topaç, ip, seksek) · Helikopter: <kbd>Boşluk</kbd>yüksel <kbd>Shift</kbd>alçal <kbd>M</kbd>harita <kbd>R</kbd>yağmur <kbd>Esc</kbd>menü</div>
     <div class="actions"><button class="btn" id="resume" type="button">Devam et</button><button class="btn ghost" id="openMap" type="button">Harita</button><button class="btn ghost desk" id="quitGame" type="button" hidden>Oyundan çık</button></div>
   </div>
 </div>
@@ -1345,6 +1345,66 @@ function bootGame() {
     u.armL.userData.elbow.rotation.x = -.18 - Math.max(0, -a) * .6;
     u.armR.userData.elbow.rotation.x = -.18 - Math.max(0, a) * .6;
     u.body.rotation.y = a * .12;                                             // omuz salınımı
+  }
+
+  // ============================================================
+  // SOKAK OYUNLARI HAREKETLERİ (G tuşu): topaç atma, ip atlama, seksek
+  // Ayakta, durmuşken çalışır; yürüyünce ya da bir şey olunca kesilir.
+  // ============================================================
+  const STREET = { on: -1, t: 0 };
+  const STREET_KEY = { lL: 0, lR: 0, kL: 0, kR: 0, aL: 0, aR: 0, eL: 0, eR: 0, zL: 0, zR: 0, bx: 0, dy: 0, hop: 0 };
+  const streetFrames = {
+    // topaç: çömel, kolu geriye al, bırak
+    top: [[0, { dy: 0, bx: 0, aR: 0, eR: -.18, aL: 0, eL: -.18, lL: 0, lR: 0, kL: .04, kR: .04 }],
+          [.45, { dy: -.22, bx: .5, aR: -2.4, eR: -1.3, aL: .5, eL: -.9, lL: .55, lR: .55, kL: 1.15, kR: 1.15 }],
+          [.78, { dy: -.02, bx: -.12, aR: 2.0, eR: -.05, aL: .6, eL: -.6, lL: -.1, lR: -.1, kL: .2, kR: .2 }],
+          [1.0, { dy: 0, bx: 0, aR: 0, eR: -.18, aL: 0, eL: -.18, lL: 0, lR: 0, kL: .04, kR: .04 }]],
+  };
+  const STREET_ANIMS = [
+    { name: "Topaç atma", dur: 1.6, pose(t, v) { sample(streetFrames.top, t / this.dur, v); } },
+    { name: "İp atlama", dur: 2.4, pose(t, v) {
+        const ph = (t * 3.2) % 1, air = Math.sin(ph * Math.PI);            // her tur bir zıplama
+        Object.assign(v, { dy: 0, bx: .12, aR: -.9, eR: -.3, aL: -.9, eL: -.3, lL: .12 + air * .08, lR: .12 + air * .08, kL: .25 + air * .35, kR: .25 + air * .35, hop: air * .12 });
+        v.aR += Math.sin(t * 20) * .12; v.aL -= Math.sin(t * 20) * .12;
+    } },
+    { name: "Seksek", dur: 2.4, pose(t, v) {
+        const b = Math.floor(t / .6), air = Math.sin(((t % .6) / .6) * Math.PI);  // 0,6 sn'lik vuruşlar
+        const one = b % 2 === 1;                                           // çift ayak / tek ayak dönüşümlü
+        Object.assign(v, { dy: 0, bx: .06, aR: -.25, eR: -.2, aL: -.25, eL: -.2, lL: one ? .95 : .1, lR: .1, kL: one ? 1.5 : .3, kR: .3, hop: air * .2 });
+        v.zL = -.6; v.zR = .6; v.aR = .15; v.aL = .15;                     // kollar dengede, yana
+    } },
+  ];
+  // Anahtar kareler arasında yumuşak ara değer (v'ye yazar)
+  function sample(frames, p, v) {
+    p = Math.min(1, Math.max(0, p));
+    let i = 0; while (i < frames.length - 2 && p > frames[i + 1][0]) i++;
+    const [t0, a] = frames[i], [t1, b] = frames[i + 1];
+    const k = Math.min(1, Math.max(0, (p - t0) / ((t1 - t0) || 1))), e = k * k * (3 - 2 * k);
+    for (const key in a) v[key] = a[key] + ((b[key] ?? a[key]) - a[key]) * e;
+    v.hop = 0; v.zL = 0; v.zR = 0;
+    return v;
+  }
+  let streetNext = 0;
+  const streetV = { ...STREET_KEY };
+  function startStreet() {
+    if (STREET.on >= 0 || car || P.ride || dialog || paused || mapOpen || wheelOpen || !P.grounded || P.speed > .3) return;
+    STREET.on = streetNext; streetNext = (streetNext + 1) % STREET_ANIMS.length; STREET.t = 0;
+    toast(STREET_ANIMS[STREET.on].name);
+  }
+  function stopStreet() { STREET.on = -1; STREET.t = 0; }
+  // Her kare: hareketi ilerlet ve karaktere uygula; hop dönüş değeri zıplama yüksekliği (m)
+  function updateStreet(dt, u) {
+    const A = STREET_ANIMS[STREET.on]; STREET.t += dt;
+    if (STREET.t >= A.dur) { stopStreet(); return 0; }
+    Object.assign(streetV, STREET_KEY);                                   // önceki hareketin değerleri kalmasın
+    A.pose(STREET.t, streetV); const v = streetV;
+    u.body.position.y = .9 + (v.dy || 0); u.body.rotation.x = v.bx || 0;
+    u.legL.rotation.x = v.lL; u.legR.rotation.x = v.lR; u.legL.rotation.z = 0; u.legR.rotation.z = 0;
+    u.legL.userData.knee.rotation.x = v.kL; u.legR.userData.knee.rotation.x = v.kR;
+    u.armL.rotation.x = v.aL; u.armR.rotation.x = v.aR;
+    u.armL.rotation.z = v.zL ? v.zL : -.07; u.armR.rotation.z = v.zR ? v.zR : .07;
+    u.armL.userData.elbow.rotation.x = v.eL; u.armR.userData.elbow.rotation.x = v.eR;
+    return v.hop || 0;
   }
 
   // Temas gölgeleri (karakter ve araba altında yumuşak koyuluk)
@@ -2949,6 +3009,7 @@ function bootGame() {
     if (e.code === "KeyF") fPressed = true;
     if (e.code === "KeyV") cycleCam();
     if (e.code === "KeyR") toggleRain();
+    if (e.code === "KeyG") startStreet();
   });
   addEventListener("keyup", e => keys[e.code] = false);
   addEventListener("blur", () => { for (const k in keys) keys[k] = false; });
@@ -3346,7 +3407,14 @@ function bootGame() {
       u.legL.userData.knee.rotation.x = 1.25 + Math.cos(cr) * .35; u.legR.userData.knee.rotation.x = 1.25 - Math.cos(cr) * .35;
       u.armL.rotation.x = u.armR.rotation.x = -1.05; u.armL.rotation.z = -.18; u.armR.rotation.z = .18;
       u.armL.userData.elbow.rotation.x = u.armR.userData.elbow.rotation.x = -.35;
-    } else animatePerson(player, walkCycle, P.ride || dialog ? 0 : P.grounded ? Math.min(1, P.speed / 3) : .5);
+    } else {
+      if (STREET.on >= 0 && (P.speed > .3 || !P.grounded || P.ride || dialog || paused)) stopStreet();
+      if (STREET.on >= 0) { const hop = updateStreet(dt, player.userData); player.position.y += hop; }
+      else {
+        if (player.userData.body.position.y !== .9) { player.userData.body.position.y = .9; player.userData.legL.rotation.z = 0; player.userData.legR.rotation.z = 0; }
+        animatePerson(player, walkCycle, P.ride || dialog ? 0 : P.grounded ? Math.min(1, P.speed / 3) : .5);
+      }
+    }
     const tt = performance.now() / 1000;
     npcs.forEach((n, i) => { n.mesh.userData.armR.rotation.x = Math.sin(tt * 1.5 + i) * .15 - .1; n.mesh.userData.body.position.y = .9 + Math.sin(tt * 2 + i) * .01; });
 
