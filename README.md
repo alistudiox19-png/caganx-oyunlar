@@ -1,6 +1,6 @@
-# Baykuş Oyunlar
+# CaganX Oyunlar
 
-Baykuş'un oyun yayınlama sitesi. Statik site (`public/`), Render'da yayınlanır; oyun listesi, beğeniler ve yorumlar Supabase'de tutulur.
+CaganX'in oyun yayınlama sitesi. Statik site (`public/`), Render'da yayınlanır; oyun listesi, beğeniler ve yorumlar Supabase'de tutulur.
 
 - `public/index.html`: oyun listesi
 - `public/oyun.html?g=<slug>`: oyun sayfası (oyna, beğen, yorum yap)

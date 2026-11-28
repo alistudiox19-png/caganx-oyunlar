@@ -1,4 +1,4 @@
-// Baykuş Oyunlar — Supabase REST bağlantısı (yalnızca herkese açık "publishable" anahtar; veritabanı RLS ile korunur)
+// CaganX Oyunlar — Supabase REST bağlantısı (yalnızca herkese açık "publishable" anahtar; veritabanı RLS ile korunur)
 const SB_URL = "https://vrfqkntifvzylvxvsmre.supabase.co";
 const SB_KEY = "sb_publishable_uAegrMF7o2Lse_4MGEm2GQ_TLY7jHrC";
 
@@ -13,10 +13,10 @@ async function sb(path, opts = {}) {
 
 function visitorId() {
   let v = null;
-  try { v = localStorage.getItem("baykus-ziyaretci"); } catch (_) {}
+  try { v = localStorage.getItem("caganx-ziyaretci"); } catch (_) {}
   if (!v) {
     v = crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now();
-    try { localStorage.setItem("baykus-ziyaretci", v); } catch (_) {}
+    try { localStorage.setItem("caganx-ziyaretci", v); } catch (_) {}
   }
   return v;
 }
