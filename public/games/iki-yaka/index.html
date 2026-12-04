@@ -1260,7 +1260,10 @@ function bootGame() {
   // ============================================================
   // Ayrıntılı insan modeli: eklemli kollar (dirsek) ve bacaklar (diz), yüz, saç, giysi ayrıntıları
   // opts: { pants, skin, jacket (ceket rengi, yoksa gömlek), female }
-  function person(color, hair = 0x2a1f18, opts = {}) {
+  // Karakter modeli seçimi: true = gerçekçi (GTA tarzı) insan, false = eski sade model (eski-karakterler/ klasörüne bak)
+  const REAL_PEOPLE = true;
+  function person(color, hair = 0x2a1f18, opts = {}) { return REAL_PEOPLE ? personGercek(color, hair, opts) : personEski(color, hair, opts); }
+  function personEski(color, hair = 0x2a1f18, opts = {}) {
     const g = new THREE.Group();
     const skinC = opts.skin || 0xe3bd98;
     const skin = new THREE.MeshPhongMaterial({ color: skinC, shininess: 8, specular: 0x221a14 });
@@ -1327,6 +1330,96 @@ function bootGame() {
       M(new THREE.SphereGeometry(.065, 8, 6), shoe, 0, -.425, .17, kn).scale.set(1, .7, 1);          // burun
       M(new THREE.BoxGeometry(.135, .025, .27), mat(0x3a302a), 0, -.465, .055, kn);                  // taban
       void sh; hp.userData.knee = kn;
+      return hp;
+    };
+    const legL = leg(-1), legR = leg(1);
+    g.userData = { body, armL, armR, legL, legR };
+    mergeStatic(g);
+    return g;
+  }
+  // Gerçekçi insan modeli: gerçek orantılar, omuz/kol/bacak kasları, yüz ayrıntıları (göz, burun, dudak, kulak, çene), saç ve ayakkabı.
+  // Eklem yapısı eski modelle aynıdır (body, armL/armR, legL/legR, dirsek ve diz pivotları); animasyonlar değişmeden çalışır.
+  function personGercek(color, hair = 0x2a1f18, opts = {}) {
+    const g = new THREE.Group();
+    const skin = new THREE.MeshPhongMaterial({ color: opts.skin || 0xe3bd98, shininess: 14, specular: 0x2a201a });
+    const pants = mat(opts.pants || 0x2b3440), shoe = new THREE.MeshPhongMaterial({ color: 0x1d1612, shininess: 70, specular: 0x555555 });
+    const shirt = mat(color), jacket = opts.jacket ? mat(opts.jacket) : shirt, hairM = mat(hair);
+    const white = mat(0xf2efe8), iris = mat(0x3b2a1a), lip = mat(0x9a5a4a), sole = mat(0x3a302a);
+    const M = (geo, m, x, y, z, parent) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; parent.add(o); return o; };
+    const pivot = (x, y, z, parent) => { const p = new THREE.Group(); p.position.set(x, y, z); parent.add(p); return p; };
+
+    const body = pivot(0, .9, 0, g);                                          // kalça yüksekliği (eski modelle aynı)
+    // gövde: omuzlar geniş, bel dar, göğüs dolgun (dönel profil, derinlik yassı)
+    const torsoP = [[.14, -.02], [.18, .06], [.2, .16], [.22, .28], [.245, .42], [.26, .52], [.25, .6], [.2, .67], [.12, .72], [0, .74]].map(([r, y]) => new THREE.Vector2(r, y));
+    M(new THREE.LatheGeometry(torsoP, 18), jacket, 0, 0, 0, body).scale.z = .66;
+    M(new THREE.CylinderGeometry(.21, .19, .2, 18), pants, 0, -.1, 0, body).scale.z = .68;     // kalça / pantolon bel bölgesi
+    M(new THREE.CylinderGeometry(.212, .212, .035, 18), mat(0x2a1f18), 0, .02, 0, body).scale.z = .68;   // kemer
+    M(new THREE.BoxGeometry(.05, .04, .02), mat(0xb8a36a), 0, .02, .145, body);                          // toka
+    if (opts.jacket) {                                                        // ceket: gömlek yakası ve revers
+      M(new THREE.BoxGeometry(.14, .4, .02), shirt, 0, .42, .148, body);
+      const lapel = new THREE.BoxGeometry(.06, .26, .02);
+      M(lapel, jacket, -.07, .5, .152, body).rotation.z = .35;
+      M(lapel, jacket, .07, .5, .152, body).rotation.z = -.35;
+    } else {
+      M(new THREE.TorusGeometry(.1, .024, 6, 14), shirt, 0, .68, .03, body).rotation.x = Math.PI / 2;   // tişört yakası
+    }
+    for (const sx of [-1, 1]) M(new THREE.SphereGeometry(.085, 12, 8), jacket, sx * .27, .6, 0, body);   // omuz kası
+    // boyun ve baş: tüm kafa tek bir grupta (gerçek insan oranı için küçük ölçekli)
+    M(new THREE.CylinderGeometry(.066, .078, .15, 12), skin, 0, .74, 0, body);
+    const hd = pivot(0, .93, 0, body); hd.scale.set(.9, .9, .9);
+    M(new THREE.SphereGeometry(.195, 20, 16), skin, 0, 0, 0, hd).scale.set(.9, 1.1, .96);            // kafa
+    M(new THREE.SphereGeometry(.14, 14, 10), skin, 0, -.09, .035, hd).scale.set(1.0, .62, .92);      // çene altı
+    M(new THREE.SphereGeometry(.05, 8, 6), skin, 0, -.13, .14, hd);                                    // çene ucu
+    for (const sx of [-1, 1]) {
+      M(new THREE.SphereGeometry(.05, 8, 6), skin, sx * .12, -.03, .12, hd);                           // yanak
+      M(new THREE.SphereGeometry(.042, 8, 6), skin, sx * .185, 0, -.005, hd).scale.set(.45, 1, .75);   // kulak
+      M(new THREE.SphereGeometry(.03, 10, 8), white, sx * .07, .025, .165, hd).scale.set(1.3, .85, .6); // göz akı
+      M(new THREE.SphereGeometry(.017, 8, 6), iris, sx * .07, .025, .186, hd);                          // iris
+      M(new THREE.BoxGeometry(.064, .014, .024), skin, sx * .07, .052, .172, hd).rotation.z = -sx * .12; // üst göz kapağı
+      M(new THREE.BoxGeometry(.078, .02, .032), hairM, sx * .074, .075, .176, hd).rotation.z = -sx * .15; // kaş
+    }
+    M(new THREE.ConeGeometry(.03, .1, 8), skin, 0, -.03, .205, hd).rotation.x = Math.PI / 2;          // burun
+    M(new THREE.SphereGeometry(.024, 8, 6), skin, 0, -.065, .212, hd).scale.set(1.3, .7, 1);          // burun ucu
+    M(new THREE.BoxGeometry(.07, .02, .03), lip, 0, -.1, .182, hd);                                    // alt dudak
+    M(new THREE.BoxGeometry(.08, .012, .028), lip, 0, -.08, .18, hd);                                  // üst dudak
+    // saç ve sakal
+    if (opts.female) {
+      M(new THREE.SphereGeometry(.205, 18, 12, 0, Math.PI * 2, 0, Math.PI * .55), hairM, 0, .02, -.01, hd).rotation.x = -.25;   // saç tepesi
+      M(new THREE.CylinderGeometry(.2, .15, .44, 16, 1, true), hairM, 0, -.13, -.09, hd);             // arkaya dökülen saç
+      M(new THREE.BoxGeometry(.2, .04, .07), hairM, 0, .1, .13, hd).rotation.x = -.5;                  // kakül
+    } else {
+      M(new THREE.SphereGeometry(.198, 18, 12, 0, Math.PI * 2, 0, Math.PI * .45), hairM, 0, .02, -.02, hd).rotation.x = -.3;   // kısa saç
+      M(new THREE.BoxGeometry(.2, .1, .1), hairM, 0, -.07, -.12, hd).scale.set(1, .9, .6);            // ense saçı
+      if (opts.beard) M(new THREE.SphereGeometry(.13, 12, 8, 0, Math.PI * 2, Math.PI * .5, Math.PI * .5), hairM, 0, -.09, .05, hd).scale.set(1, .85, .9);   // sakal
+    }
+
+    // kollar: omuz -> dirsek -> el (eski modelle aynı pivotlar)
+    const arm = sx => {
+      const sh = pivot(sx * .29, .6, 0, body);
+      M(new THREE.CylinderGeometry(.068, .056, .3, 12), jacket, 0, -.16, 0, sh);                      // üst kol
+      const el = pivot(0, -.32, 0, sh);
+      M(new THREE.SphereGeometry(.056, 10, 8), jacket, 0, 0, 0, el);                                    // dirsek
+      M(new THREE.CylinderGeometry(.056, .04, .28, 12), jacket, 0, -.15, 0, el);                       // ön kol
+      M(new THREE.CylinderGeometry(.046, .046, .04, 12), shirt, 0, -.29, 0, el);                       // kol ağzı
+      const hand = M(new THREE.SphereGeometry(.055, 10, 8), skin, 0, -.37, .01, el); hand.scale.set(.85, 1.2, .6);   // avuç
+      M(new THREE.BoxGeometry(.07, .07, .03), skin, 0, -.44, .01, el);                                 // parmaklar
+      M(new THREE.SphereGeometry(.022, 6, 6), skin, -sx * .035, -.33, .04, el);                        // başparmak
+      sh.userData.elbow = el;
+      return sh;
+    };
+    const armL = arm(-1), armR = arm(1);
+    // bacaklar: kalça -> diz -> bot (kas ve ayakkabı ayrıntılı)
+    const leg = sx => {
+      const hp = pivot(sx * .1, .9, 0, g);
+      M(new THREE.CylinderGeometry(.095, .075, .44, 12), pants, 0, -.22, 0, hp);                      // uyluk
+      const kn = pivot(0, -.44, 0, hp);
+      M(new THREE.SphereGeometry(.075, 12, 8), pants, 0, 0, 0, kn);                                    // diz
+      M(new THREE.CylinderGeometry(.068, .05, .42, 12), pants, 0, -.21, 0, kn);                        // baldır
+      M(new THREE.SphereGeometry(.07, 10, 8), pants, 0, -.12, -.03, kn).scale.set(1, 1.5, 1);          // baldır kası
+      M(new THREE.BoxGeometry(.13, .1, .27), shoe, 0, -.42, .05, kn);                                  // bot gövdesi
+      M(new THREE.SphereGeometry(.068, 10, 8), shoe, 0, -.42, .17, kn).scale.set(.95, .7, 1.1);        // burun
+      M(new THREE.BoxGeometry(.14, .03, .29), sole, 0, -.47, .055, kn);                                // taban
+      hp.userData.knee = kn;
       return hp;
     };
     const legL = leg(-1), legR = leg(1);
