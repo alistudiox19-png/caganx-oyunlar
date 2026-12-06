@@ -6,5 +6,5 @@ Geri dönmek için: bu dosyayı `public/games/iki-yaka/index.html` olarak kopyal
 Yeni karakterler `public/games/iki-yaka/index.html` içinde; `REAL_PEOPLE` anahtarı `false` yapılırsa eski modeller kullanılır.
 
 ## Sürüm notu
-- Yeni gerçekçi karakterler: `public/games/iki-yaka/index.html` içinde `personGercek`. Açma/kapama: `REAL_PEOPLE` (true = gerçekçi, false = eski).
+- Şu an: eski karakterler kullanılıyor (`REAL_PEOPLE = false`). Gerçekçi model için `REAL_PEOPLE = true`.
 - Eski model fonksiyonu aynı dosyada `personEski` olarak duruyor.
