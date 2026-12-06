@@ -331,7 +331,7 @@ function bootGame() {
       if (z < -85) return "Beşiktaş";
       if (z < HALIC.z0) return "Karaköy";
       if (z <= HALIC.z1) return "Galata Köprüsü";
-      return z > 185 ? "Sultanahmet" : "Eminönü";
+      return z > 130 ? "Sultanahmet" : "Eminönü";
     }
     if (z < -185) return "Beylerbeyi";
     if (z < -40) return "Üsküdar";
@@ -744,7 +744,8 @@ function bootGame() {
     { rect: [32, 52, -100, -76] },                            // Üsküdar camisi
     { rect: [24, 50, 120, 150] },                             // Kadıköy gar binası
     { rect: [BRIDGE.x0 - 3, BRIDGE.x1 + 3, HALIC.z0 - 8, HALIC.z1 + 8] },  // köprü başları
-    { rect: [-72, -38, 207, 243] },                           // Sultanahmet camisi
+    { rect: [-87, -53, 154, 190] },                           // Sultanahmet camisi
+    { rect: [-64, -40, 138, 162] },                           // Ayasofya
     { rect: [-40, -24, -236, -220] },                         // Ortaköy camisi
     { rect: [-96, -22, -212, -198] }, { rect: [22, 96, -212, -198] },   // Boğaz Köprüsü koridoru
     { rect: [24, 44, -245, -225] },                           // Beylerbeyi sahil köşkü
@@ -1011,7 +1012,7 @@ function bootGame() {
   // ============================================================
   // Yapıların (taş teraslı simge yapılar) alanı: yol, kaldırım, sokak buralardan geçmez
   const LANDMARKS = [[-56, -32, 85, 110], [33.5, 50.5, -96.5, -78.5], [-71, -61, -25, -15], [-42, -25.5, -148, -100], [24.5, 45, 118.5, 151.5],
-    [-70, -40, 209, 241], [-39, -25, -235, -221], [-95, -23, -211, -199], [23, 95, -211, -199], [25, 43, -244, -226], [-33, -23, -211, -199], [23, 33, -211, -199],
+    [-87, -53, 154, 190], [-64, -40, 138, 162], [-39, -25, -235, -221], [-95, -23, -211, -199], [23, 95, -211, -199], [25, 43, -244, -226], [-33, -23, -211, -199], [23, 33, -211, -199],
     [FIELD.x0 - 3, FIELD.x1 + 3, FIELD.z0 - 3, FIELD.z1 + 3], [AIRPORT.x0 - 2, AIRPORT.x1 + 2, AIRPORT.z0 - 2, AIRPORT.z1 + 2]];
   const inLandmark = (x, z, pad = 1) => LANDMARKS.some(r => x > r[0] - pad && x < r[1] + pad && z > r[2] - pad && z < r[3] + pad);
   // Araziyi izleyen şerit: iki kenar çizgisi boyunca 1 m'de bir nokta, aralarına üçgen döşenir
@@ -1587,9 +1588,10 @@ function bootGame() {
     addS(new THREE.SphereGeometry(r * 1.05, 8, 6), 0x2f4f2a, "flat", x, gy + 1.3, z);
     treeColliders.push({ x, z, r: .2 });
   }
-  const cypressRows = [[-55, 225, 15], [-44, 97, 13], [42, -88, 10], [-32, -228, 8]];
+  const cypressRows = [[-70, 172, 15], [-44, 97, 13], [42, -88, 10], [-32, -228, 8]];
   cypressRowsLater = cypressRows;
-  mosque(-55, 225, 1.15, [[-1, -1], [1, -1], [-1, 1], [1, 1], [-1, 0], [1, 0]]);   // Sultanahmet: altı minareli büyük cami
+  mosque(-70, 172, 1.15, [[-1, -1], [1, -1], [-1, 1], [1, 1], [-1, 0], [1, 0]]);   // Sultanahmet Camii: altı minareli (Eminönü'nün batı-güneybatısı)
+  mosque(-52, 150, .9, [[-1, -1], [1, -1], [-1, 1], [1, 1]]);                       // Ayasofya: Sultanahmet'in kuzeydoğusu, Haliç'e yakın
   mosque(-32, -228, .55, [[-1, -1], [1, -1]]);                                       // Ortaköy: sahil camisi
   // Beylerbeyi: Boğaz kıyısında beyaz köşk
   {
@@ -3205,7 +3207,7 @@ function bootGame() {
     c.fillStyle = "#c8bca6";
     colliders.forEach(b => { const [x, y] = toBase(b.minX, b.minZ); c.fillRect(x, y, (b.maxX - b.minX) * MMS, (b.maxZ - b.minZ) * MMS); });
     c.font = "bold 22px Rubik, sans-serif"; c.textAlign = "center"; c.lineWidth = 4; c.strokeStyle = "rgba(14,22,32,.8)"; c.fillStyle = "#f3efe6";
-    [["ORTAKÖY", -65, -225], ["BEŞİKTAŞ", -65, -125], ["KARAKÖY", -65, -30], ["EMİNÖNÜ", -70, 130], ["SULTANAHMET", -70, 230], ["BEYLERBEYİ", 65, -225], ["ÜSKÜDAR", 65, -100], ["KADIKÖY", 65, 60], ["MODA", 65, 172], ["HAVALİMANI", 70, 240]].forEach(([t, x, z]) => {
+    [["ORTAKÖY", -65, -225], ["BEŞİKTAŞ", -65, -125], ["KARAKÖY", -65, -30], ["EMİNÖNÜ", -40, 100], ["SULTANAHMET", -72, 178], ["BEYLERBEYİ", 65, -225], ["ÜSKÜDAR", 65, -100], ["KADIKÖY", 65, 60], ["MODA", 65, 172], ["HAVALİMANI", 70, 240]].forEach(([t, x, z]) => {
       const [a, b] = toBase(x, z); c.strokeText(t, a, b); c.fillText(t, a, b);
     });
   }
