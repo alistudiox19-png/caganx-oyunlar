@@ -1593,6 +1593,34 @@ function bootGame() {
   mosque(-70, 172, 1.15, [[-1, -1], [1, -1], [-1, 1], [1, 1], [-1, 0], [1, 0]]);   // Sultanahmet Camii: altı minareli (Eminönü'nün batı-güneybatısı)
   mosque(-52, 150, .9, [[-1, -1], [1, -1], [-1, 1], [1, 1]]);                       // Ayasofya: Sultanahmet'in kuzeydoğusu, Haliç'e yakın
   mosque(-32, -228, .55, [[-1, -1], [1, -1]]);                                       // Ortaköy: sahil camisi
+  // Boğaz Köprüsü (Ortaköy – Beylerbeyi): iki kule, asma halatlar, askılar, yüksek tabliye. Sadece görsel; üzerinde yürünmez.
+  {
+    const BZ = -205, DY = 26, TX = 28, TH = 52;
+    const seg = (x1, y1, x2, y2, z, r, col) => { const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy); addS(G.cyl(r, r, L, 6), col, "plain", (x1 + x2) / 2, (y1 + y2) / 2, z, 0, 0, 1, 1, 1, -Math.atan2(dx, dy)); };
+    for (const sx of [-1, 1]) {
+      const tx = sx * TX, g = groundH(tx, BZ);
+      for (const dz of [-5.5, 5.5]) box(0xc9c4b8, "stucco", tx, (g + TH) / 2, BZ + dz, 1.8, TH - g, 1.8);   // kule ayakları
+      for (const y of [DY + 3, 38, TH - 1]) box(0xc9c4b8, "plain", tx, y, BZ, 1.6, 1.4, 12.8);            // kirişler
+      solid(tx - 1.2, tx + 1.2, BZ - 6.6, BZ + 6.6, TH);
+      for (const px of [sx * 50, sx * 70]) { const gp = groundH(px, BZ); box(0xb8b2a6, "plain", px, (gp + DY) / 2, BZ, 2, DY - gp, 6); solid(px - 1, px + 1, BZ - 3, BZ + 3, DY - .8); }   // yaklaşım ayakları
+    }
+    box(0x6f747a, "plain", 0, DY, BZ, 180, 1.4, 11);                          // tabliye
+    for (const dz of [-5.6, 5.6]) {
+      const z = BZ + dz, pts = [];
+      for (let i = 0; i <= 24; i++) { const x = -TX + i * (2 * TX / 24), t = x / TX; pts.push([x, DY + 3 + (TH - DY - 4) * t * t]); }   // ana halat (parabol)
+      for (let i = 0; i < 24; i++) seg(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], z, .18, 0xd9d4c8);
+      for (const sx of [-1, 1]) seg(sx * TX, TH - 1, sx * 88, groundH(sx * 88, z) + 1, z, .18, 0xd9d4c8);   // kıyıya iniş
+      for (let x = -TX + 2; x < TX - 1; x += 2.4) { const t = x / TX; seg(x, DY + .7, x, DY + 3 + (TH - DY - 4) * t * t, z, .04, 0xbfb9ad); }   // askılar
+      for (let x = -80; x <= 80; x += 10) addS(new THREE.SphereGeometry(.22, 8, 6), 0xd8d4c8, "bulb", x, DY + 1.3, z);   // gece ışıkları
+    }
+  }
+  // Köprü tabliyesinin asfaltı: zemin değil, tabliye yüksekliğinde düz şerit
+  {
+    const BZ = -205, DY = 26, pts = [];
+    for (let x = -90; x <= 90; x += 4) pts.push([x, DY + .71, BZ + 4, x, DY + .71, BZ - 4]);
+    ribbon("asphalt", 0xffffff, pts, 8);
+  }
+
   // Beylerbeyi: Boğaz kıyısında beyaz köşk
   {
     const x0 = 26, x1 = 42, z0 = -243, z1 = -227, gy = terrace(x0 - 1, x1 + 1, z0 - 1, z1 + 1);
