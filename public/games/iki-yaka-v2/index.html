@@ -18,6 +18,20 @@
   button { background:var(--accent); color:#fff; border:0; padding:12px 26px; border-radius:999px; font-size:16px; cursor:pointer; }
   #tag { position:fixed; pointer-events:none; font-size:13px; background:rgba(13,27,38,.78); padding:3px 9px; border-radius:6px; transform:translate(-50%,-100%); white-space:nowrap; display:none; }
   #err { position:fixed; left:12px; right:12px; bottom:12px; background:#5c1d18; padding:10px; border-radius:8px; display:none; white-space:pre-wrap; font-size:13px; }
+  #menu { position:fixed; inset:0; display:none; background:rgba(8,16,24,.86); z-index:20; align-items:center; justify-content:center; padding:18px; }
+  #menu .panel { display:flex; gap:18px; width:min(1000px,96vw); height:min(640px,92vh); background:rgba(16,28,40,.95); border:1px solid rgba(255,255,255,.1); border-radius:16px; padding:18px; box-sizing:border-box; }
+  #menu h2 { margin:0 0 8px; font-size:22px; }
+  #menu .left { flex:1 1 60%; display:flex; flex-direction:column; min-width:0; }
+  #menu .right { flex:0 0 240px; display:flex; flex-direction:column; gap:14px; }
+  #bigmap { flex:1; width:100%; border-radius:10px; background:#1a3547; cursor:grab; touch-action:none; }
+  #bigmap:active { cursor:grabbing; }
+  #menu .maphint { font-size:12px; opacity:.7; margin-top:6px; }
+  #menu label { font-size:13px; display:block; margin-bottom:4px; opacity:.9; }
+  #menu input[type=range] { width:100%; }
+  #menu .row { background:rgba(255,255,255,.05); padding:10px 12px; border-radius:10px; }
+  #menu .keys { font-size:12px; line-height:1.7; opacity:.85; }
+  #menu .keys b { color:var(--accent); }
+  #menu .btn2 { background:rgba(255,255,255,.12); }
   @media (max-width:600px) { #mini { width:150px; height:102px; } #hud { font-size:12px; } }
 </style>
 </head>
@@ -35,6 +49,23 @@
   <h1>İKİ YAKA</h1>
   <p>1. bölüm: Tarihi Yarımada. Sultanahmet Meydanı'ndan başla; Ayasofya, Topkapı, Kapalıçarşı, Süleymaniye ve Eminönü seni bekliyor.</p>
   <button id="play">Başla</button>
+</div>
+<div id="menu">
+  <div class="panel">
+    <div class="left">
+      <h2>Harita — Tarihi Yarımada</h2>
+      <canvas id="bigmap"></canvas>
+      <div class="maphint">Fareyle sürükleyerek gez · tekerlekle yakınlaş · <span id="recenter" style="cursor:pointer;text-decoration:underline">konuma dön</span></div>
+    </div>
+    <div class="right">
+      <h2>Menü</h2>
+      <button id="resume">Oyuna Dön</button>
+      <div class="row"><label>Günün saati: <span id="s-tod-v">09:36</span></label><input id="s-tod" type="range" min="0" max="24" step="0.1" value="9.6"></div>
+      <div class="row"><label>Fare hassasiyeti</label><input id="s-sens" type="range" min="2" max="14" step="1" value="6"></div>
+      <div class="row"><label>Görüş açısı (FOV)</label><input id="s-fov" type="range" min="45" max="85" step="1" value="60"></div>
+      <div class="row keys"><b>WASD</b> yürü/sür · <b>Shift</b> koş<br><b>Fare</b> kamera · <b>Tekerlek</b> zoom<br><b>Q/E</b> kamera döndür · <b>F</b> arabaya bin<br><b>ESC</b> menü / harita</div>
+    </div>
+  </div>
 </div>
 <div id="err"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -865,7 +896,7 @@
   const player = { x: sp0.x, z: sp0.z, y: groundH(sp0.x, sp0.z), face: QIBLA_FRONT + PI, phase: 0 };
   const cam = { yaw: player.face, tYaw: player.face, pitch: .32, dist: 7, tDist: 7 };
   const keys = {};
-  addEventListener("keydown", e => { keys[e.code] = true; if (e.code === "KeyF") (driveState.in ? exitCar() : enterCar()); if (e.code === "Space" || e.code.startsWith("Arrow")) e.preventDefault(); });
+  addEventListener("keydown", e => { if (e.code === "Escape") { menuOpen ? closeMenu() : openMenu(); return; } keys[e.code] = true; if (e.code === "KeyF" && !menuOpen) (driveState.in ? exitCar() : enterCar()); if (e.code === "Space" || e.code.startsWith("Arrow")) e.preventDefault(); });
   addEventListener("keyup", e => { keys[e.code] = false; });
   addEventListener("blur", () => { for (const k in keys) keys[k] = false; });
   let dragging = false, lastX = 0, lastY = 0;
@@ -874,8 +905,8 @@
   canvas.addEventListener("pointercancel", () => dragging = false);
   canvas.addEventListener("pointermove", e => {
     if (!dragging) return;
-    cam.tYaw -= (e.clientX - lastX) * .006;
-    cam.pitch = Math.max(.05, Math.min(1.3, cam.pitch + (e.clientY - lastY) * .004));
+    cam.tYaw -= (e.clientX - lastX) * SENS;
+    cam.pitch = Math.max(.05, Math.min(1.3, cam.pitch + (e.clientY - lastY) * SENS * .67));
     lastX = e.clientX; lastY = e.clientY;
   });
   canvas.addEventListener("wheel", e => { e.preventDefault(); cam.tDist = Math.max(3, Math.min(400, cam.tDist * (1 + e.deltaY * .001))); }, { passive: false });
@@ -895,6 +926,61 @@
   addEventListener("resize", resize);
   let started = false;
   document.getElementById("play").addEventListener("click", () => { document.getElementById("start").style.display = "none"; started = true; });
+
+
+  // ============================================================
+  // ESC MENÜSÜ + GEZİLEBİLİR BÜYÜK HARİTA
+  // ============================================================
+  let menuOpen = false;
+  const menuEl = document.getElementById("menu"), bigmap = document.getElementById("bigmap"), bc = bigmap.getContext("2d");
+  const todSlider = document.getElementById("s-tod"), todVal = document.getElementById("s-tod-v");
+  const sensSlider = document.getElementById("s-sens"), fovSlider = document.getElementById("s-fov");
+
+  const bview = { cx: player.x, cz: player.z, s: 0.26 };   // harita görünümü: merkez + ölçek (px/m)
+  const BIG_LABELS = ["Sultanahmet Camii", "Ayasofya", "Topkapı Sarayı · Bab-ı Hümayun", "Süleymaniye Camii", "Kapalıçarşı", "Yeni Cami", "Beyazıt Camii", "Sirkeci Garı", "Galata Köprüsü", "Mısır Çarşısı", "CaganX Arabası (F ile bin)"];
+  function bmx(x) { return (x - bview.cx) * bview.s + bigmap.width / 2; }
+  function bmz(z) { return (z - bview.cz) * bview.s + bigmap.height / 2; }
+  function drawBig() {
+    const W = bigmap.width, H = bigmap.height;
+    bc.fillStyle = "#1a3547"; bc.fillRect(0, 0, W, H);
+    bc.fillStyle = "#d9ccb3"; bc.beginPath(); LAND.forEach(([x, z], i) => i ? bc.lineTo(bmx(x), bmz(z)) : bc.moveTo(bmx(x), bmz(z))); bc.closePath(); bc.fill();
+    bc.fillStyle = "#6f9a52"; for (const zn of ZONES) if (zn.kind === "park" && zn.r) { bc.beginPath(); bc.arc(bmx(zn.x), bmz(zn.z), zn.r * bview.s, 0, 7); bc.fill(); }
+    for (const r of ROADS) { bc.strokeStyle = r.tram ? "#b8584a" : "#8a8a90"; bc.lineWidth = Math.max(1, r.w * bview.s * .6); bc.beginPath(); r.pts.forEach(([x, z], i) => i ? bc.lineTo(bmx(x), bmz(z)) : bc.moveTo(bmx(x), bmz(z))); bc.stroke(); }
+    bc.fillStyle = "#c23b2e"; for (const l of LMS) { bc.beginPath(); bc.arc(bmx(l.x), bmz(l.z), 3, 0, 7); bc.fill(); }
+    bc.font = "13px system-ui"; bc.textAlign = "left";
+    for (const l of LMS) if (BIG_LABELS.includes(l.name)) {
+      const x = bmx(l.x), z = bmz(l.z); if (x < -40 || x > W + 40 || z < 0 || z > H) continue;
+      const nm = l.name.split(" · ")[0]; bc.fillStyle = "rgba(13,27,38,.78)";
+      const tw = bc.measureText(nm).width; bc.fillRect(x + 5, z - 11, tw + 6, 15);
+      bc.fillStyle = "#f4efe6"; bc.fillText(nm, x + 8, z);
+    }
+    // CaganX arabası
+    bc.fillStyle = "#ffd14a"; bc.beginPath(); bc.arc(bmx(myCar.position.x), bmz(myCar.position.z), 4, 0, 7); bc.fill();
+    // oyuncu oku
+    bc.save(); bc.translate(bmx(player.x), bmz(player.z)); bc.rotate(-player.face + PI);
+    bc.fillStyle = "#e0523d"; bc.beginPath(); bc.moveTo(0, -11); bc.lineTo(7, 8); bc.lineTo(-7, 8); bc.closePath(); bc.fill();
+    bc.strokeStyle = "#fff"; bc.lineWidth = 1.5; bc.stroke(); bc.restore();
+  }
+  function openMenu() { menuOpen = true; menuEl.style.display = "flex"; bview.cx = player.x; bview.cz = player.z; resizeBig(); drawBig(); }
+  function closeMenu() { menuOpen = false; menuEl.style.display = "none"; }
+  function resizeBig() {
+    const r = bigmap.getBoundingClientRect();
+    bigmap.width = Math.max(300, r.width | 0); bigmap.height = Math.max(240, r.height | 0);
+  }
+  document.getElementById("resume").addEventListener("click", closeMenu);
+  // büyük haritada fareyle gezinme (sürükle) ve tekerlekle yakınlaştırma
+  let mdrag = false, mlx = 0, mlz = 0;
+  bigmap.addEventListener("pointerdown", e => { mdrag = true; mlx = e.clientX; mlz = e.clientY; bigmap.setPointerCapture(e.pointerId); });
+  bigmap.addEventListener("pointerup", () => mdrag = false);
+  bigmap.addEventListener("pointermove", e => { if (!mdrag) return; bview.cx -= (e.clientX - mlx) / bview.s; bview.cz -= (e.clientY - mlz) / bview.s; mlx = e.clientX; mlz = e.clientY; drawBig(); });
+  bigmap.addEventListener("wheel", e => { e.preventDefault(); const k = e.deltaY < 0 ? 1.12 : 1 / 1.12; bview.s = Math.max(.08, Math.min(1.4, bview.s * k)); drawBig(); }, { passive: false });
+  document.getElementById("recenter").addEventListener("click", () => { bview.cx = player.x; bview.cz = player.z; bview.s = 0.26; drawBig(); });
+  // ayarlar
+  let SENS = .006;
+  todSlider.addEventListener("input", () => { tod = +todSlider.value / 24; todVal.textContent = String(Math.floor(tod * 24)).padStart(2, "0") + ":" + String(Math.floor((tod * 24 % 1) * 60)).padStart(2, "0"); });
+  sensSlider.addEventListener("input", () => { SENS = +sensSlider.value / 1000; });
+  fovSlider.addEventListener("input", () => { camera.fov = +fovSlider.value; camera.updateProjectionMatrix(); });
+  addEventListener("resize", () => { if (menuOpen) { resizeBig(); drawBig(); } });
 
   // ---- Mini harita ----
   const mini = document.getElementById("mini"), mc = mini.getContext("2d");
@@ -918,9 +1004,10 @@
   let last = performance.now(), placeT = 0;
   function frame(now) {
     const dt = Math.min(.05, (now - last) / 1000); last = now;
-    if (started) updateWorld(dt, now);
-    if (started && driveState.in) updateDrive(dt);
-    if (started && !driveState.in) {
+    if (started && !menuOpen) updateWorld(dt, now);
+    if (started && !menuOpen && driveState.in) updateDrive(dt);
+    if (menuOpen) drawBig();
+    if (started && !menuOpen && !driveState.in) {
       if (keys.KeyQ) cam.tYaw += 1.8 * dt;
       if (keys.KeyE) cam.tYaw -= 1.8 * dt;
       cam.yaw += angDiff(cam.tYaw, cam.yaw) * Math.min(1, dt * 10);
