@@ -820,11 +820,12 @@
   function enterCar() {
     if (Math.hypot(player.x - myCar.position.x, player.z - myCar.position.z) > 6) return;
     driveState.in = true; avatar.visible = false; cam.tDist = 13; cam.pitch = .33;
+    cam.yaw = cam.tYaw = myCar.userData.h;
   }
   function exitCar() {
     driveState.in = false; avatar.visible = true;
     player.x = myCar.position.x + Math.cos(myCar.userData.h) * 2.6; player.z = myCar.position.z - Math.sin(myCar.userData.h) * 2.6;
-    player.y = groundH(player.x, player.z); cam.tDist = 7;
+    player.y = groundH(player.x, player.z); cam.tDist = 7; cam.tYaw = cam.yaw;
   }
   function updateDrive(dt) {
     const accel = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
@@ -838,8 +839,7 @@
     else u.v = 0;
     myCar.position.y = groundH(myCar.position.x, myCar.position.z) + .1; myCar.rotation.y = u.h;
     player.x = myCar.position.x; player.z = myCar.position.z; player.y = myCar.position.y;
-    if (keys.KeyQ) cam.tYaw += 1.8 * dt; if (keys.KeyE) cam.tYaw -= 1.8 * dt;
-    cam.yaw += angDiff(u.h + PI, cam.yaw) * Math.min(1, dt * 6);
+    cam.yaw += angDiff(u.h, cam.yaw) * Math.min(1, dt * 4);
     cam.dist += (cam.tDist - cam.dist) * Math.min(1, dt * 6);
     const d = cam.dist, ty = myCar.position.y + 2.2;
     const want = v3.set(myCar.position.x - Math.sin(cam.yaw) * d * Math.cos(cam.pitch), ty + d * Math.sin(cam.pitch), myCar.position.z - Math.cos(cam.yaw) * d * Math.cos(cam.pitch));
