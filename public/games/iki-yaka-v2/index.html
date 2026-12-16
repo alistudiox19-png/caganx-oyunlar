@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>İki Yaka — Tarihi Yarımada (v2 · 1. bölüm)</title>
+<style>
+  :root { --ink:#f4efe6; --accent:#e0523d; }
+  html,body { margin:0; height:100%; background:#0d1b26; color:var(--ink); font-family: system-ui, sans-serif; overflow:hidden; }
+  canvas { display:block; width:100vw; height:100vh; }
+  #hud { position:fixed; left:16px; top:14px; background:rgba(13,27,38,.7); padding:10px 14px; border-radius:10px; font-size:14px; line-height:1.5; max-width:min(92vw,360px); }
+  #hud b { color:var(--accent); }
+  #start { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(8,16,24,.82); flex-direction:column; gap:14px; text-align:center; padding:16px; }
+  #start h1 { margin:0; font-size:clamp(28px,6vw,52px); letter-spacing:.04em; }
+  #start p { margin:0; opacity:.85; max-width:520px; }
+  button { background:var(--accent); color:#fff; border:0; padding:12px 26px; border-radius:999px; font-size:16px; cursor:pointer; }
+  #tag { position:fixed; pointer-events:none; font-size:12px; background:rgba(13,27,38,.75); padding:3px 8px; border-radius:6px; transform:translate(-50%,-100%); white-space:nowrap; }
+  #err { position:fixed; left:12px; right:12px; bottom:12px; background:#5c1d18; padding:10px; border-radius:8px; display:none; white-space:pre-wrap; font-size:13px; }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="hud">
+  <b>İki Yaka v2</b> · Tarihi Yarımada<br>
+  <b>WASD</b> yürü · <b>Fare</b> bak · <b>Shift</b> koş<br>
+  Yarımadanın dışına çıkılamaz. Kırmızı çizgi = yarımada sınırı (1. bölüm).
+</div>
+<div id="tag"></div>
+<div id="start">
+  <h1>İKİ YAKA</h1>
+  <p>Yeni oyunun ilk bölümü: İstanbul Tarihi Yarımada. Haliç, Marmara ve Boğaz arasında, Ayasofya ve Sultanahmet'in çevresinde.</p>
+  <button id="play">Başla</button>
+</div>
+<div id="err"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function () {
+  const errBox = document.getElementById("err");
+  function fail(msg) { errBox.style.display = "block"; errBox.textContent = msg; }
+  if (!window.THREE) { fail("Three.js yüklenemedi. Sayfayı yenileyin."); return; }
+
+  // ---- Koordinatlar (enlem/boylam) → metre ----
+  // Referans: (41.0100, 28.9700). Bu ilk bölüm için yaklaşık değerler; görsel referansla ayarlanacak.
+  const LAT0 = 41.0100, LON0 = 28.9700;
+  const M_LAT = 110574, M_LON = 111320 * Math.cos(LAT0 * Math.PI / 180);
+  const toXZ = (lon, lat) => [(lon - LON0) * M_LON, -(lat - LAT0) * M_LAT]; // x: doğu, z: güney
+
+  // Yarımada sınırı (saat yönünde), Haliç kuzey / Boğaz doğu / Marmara güney / surlar batı
+  const COAST = [
+    // Haliç kıyısı (batıdan doğuya)
+    [28.9430, 41.0205], [28.9500, 41.0200], [28.9580, 41.0190], [28.9650, 41.0185],
+    [28.9720, 41.0178], [28.9785, 41.0172], [28.9830, 41.0180], [28.9850, 41.0195],
+    // Topkapı burnu ve Boğaz kıyısı (kuzeyden güneye)
+    [28.9848, 41.0160], [28.9838, 41.0125], [28.9818, 41.0080], [28.9800, 41.0040],
+    [28.9785, 41.0010],
+    // Marmara kıyısı (doğudan batıya)
+    [28.9720, 40.9998], [28.9640, 40.9990], [28.9550, 40.9988], [28.9460, 40.9995],
+    // Bizans surları (güneyden kuzeye)
+    [28.9400, 41.0040], [28.9385, 41.0100], [28.9410, 41.0160]
+  ];
+  const SHAPE_XZ = COAST.map(([lo, la]) => toXZ(lo, la));
+
+  // Nokta yarımadanın içinde mi (ray casting)
+  function inside(x, z) {
+    let c = false;
+    for (let i = 0, j = SHAPE_XZ.length - 1; i < SHAPE_XZ.length; j = i++) {
+      const [xi, zi] = SHAPE_XZ[i], [xj, zj] = SHAPE_XZ[j];
+      if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c;
+    }
+    return c;
+  }
+  // Kıyıya yakınlık: kenar mesafesi (kenarlar arası en yakın nokta)
+  function edgeDist(x, z) {
+    let best = 1e9;
+    for (let i = 0; i < SHAPE_XZ.length; i++) {
+      const [ax, az] = SHAPE_XZ[i], [bx, bz] = SHAPE_XZ[(i + 1) % SHAPE_XZ.length];
+      const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz;
+      let t = L ? ((x - ax) * dx + (z - az) * dz) / L : 0; t = Math.max(0, Math.min(1, t));
+      best = Math.min(best, Math.hypot(x - (ax + dx * t), z - (az + dz * t)));
+    }
+    return best;
+  }
+
+  // Landmarklar (enlem/boylam yaklaşık)
+  const LANDMARKS = [
+    { name: "Sultanahmet Camii", lon: 28.9768, lat: 41.0054, kind: "sultan" },
+    { name: "Ayasofya", lon: 28.9802, lat: 41.0086, kind: "ayasofya" },
+    { name: "Topkapı Sarayı", lon: 28.9834, lat: 41.0115, kind: "saray" },
+    { name: "Süleymaniye Camii", lon: 28.9640, lat: 41.0164, kind: "suleymaniye" },
+    { name: "Kapalıçarşı", lon: 28.9680, lat: 41.0107, kind: "carsi" },
+    { name: "Galata Köprüsü", lon: 28.9740, lat: 41.0170, kind: "kopru" }
+  ];
+
+  // ---- Sahne ----
+  const canvas = document.getElementById("view");
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.shadowMap.enabled = true;
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x9fc3dc);
+  scene.fog = new THREE.Fog(0x9fc3dc, 500, 2600);
+  const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.5, 4000);
+
+  scene.add(new THREE.HemisphereLight(0xdfeaff, 0x7a6a50, 0.9));
+  const sun = new THREE.DirectionalLight(0xffe2b8, 1.0);
+  sun.position.set(-300, 500, 200); sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -1200, right: 1200, top: 1200, bottom: -1200, far: 2000 });
+  scene.add(sun);
+
+  // Deniz (geniş düzlem, yarımadanın altında)
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(20000, 20000), new THREE.MeshLambertMaterial({ color: 0x24607f }));
+  sea.rotation.x = -Math.PI / 2; sea.position.y = -2; scene.add(sea);
+
+  // Kara: yarımada şekli, ekstrüde değil, düz zemin
+  const shape = new THREE.Shape(SHAPE_XZ.map(([x, z]) => new THREE.Vector2(x, -z)));
+  const landGeo = new THREE.ShapeGeometry(shape);
+  landGeo.rotateX(-Math.PI / 2);
+  const land = new THREE.Mesh(landGeo, new THREE.MeshLambertMaterial({ color: 0xcdbfa6 }));
+  land.receiveShadow = true; scene.add(land);
+
+  // Kırmızı sınır çizgisi (kullanıcının çizimi)
+  const linePts = SHAPE_XZ.concat([SHAPE_XZ[0]]).map(([x, z]) => new THREE.Vector3(x, 1.2, z));
+  const border = new THREE.Line(new THREE.BufferGeometry().setFromPoints(linePts),
+    new THREE.LineBasicMaterial({ color: 0xe0523d }));
+  scene.add(border);
+
+  // ---- Bina yerleşimi: yarımada içinde ızgara, kıyıda ve landmark çevresinde boşluk ----
+  const blds = new THREE.Group(); scene.add(blds);
+  const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+  const palette = [0xe8dcc4, 0xd9b89a, 0xc9a282, 0xeee3cf, 0xb98d6c, 0xd8cbb0];
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const LM_R = { sultan: 90, ayasofya: 70, saray: 130, suleymaniye: 80, carsi: 60, kopru: 0 };
+  const blocked = [];
+  for (const l of LANDMARKS) { const [x, z] = toXZ(l.lon, l.lat); blocked.push({ x, z, r: LM_R[l.kind] || 60 }); }
+  function tooNearLM(x, z) { return blocked.some(b => Math.hypot(x - b.x, z - b.z) < b.r); }
+
+  const bounds = SHAPE_XZ.reduce((a, [x, z]) => ({ x0: Math.min(a.x0, x), x1: Math.max(a.x1, x), z0: Math.min(a.z0, z), z1: Math.max(a.z1, z) }), { x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9 });
+  const STEP = 34; // ızgara adımı (m)
+  const mats = palette.map(c => new THREE.MeshLambertMaterial({ color: c }));
+  let count = 0; const cells = [];
+  for (let x = bounds.x0; x <= bounds.x1; x += STEP) for (let z = bounds.z0; z <= bounds.z1; z += STEP) {
+    const cx = x + (rnd() - .5) * 8, cz = z + (rnd() - .5) * 8;
+    if (!inside(cx, cz) || edgeDist(cx, cz) < 18 || tooNearLM(cx, cz)) continue;
+    const w = 12 + rnd() * 9, d = 12 + rnd() * 9;
+    // Sultanahmet/Eminönü çevresinde daha alçak, Süleymaniye'de daha yüksek değil; kaba bir ayrım
+    const h = 5 + rnd() * 12;
+    const m = new THREE.Mesh(boxGeo, mats[Math.floor(rnd() * mats.length)]);
+    m.scale.set(w, h, d); m.position.set(cx, h / 2, cz);
+    m.castShadow = true; m.receiveShadow = true; blds.add(m); count++; cells.push([cx, cz]);
+  }
+
+  // ---- Landmark modelleri (basit, ama doğru konumda) ----
+  function domeMesh(x, z, r, h, mat) {
+    const g = new THREE.SphereGeometry(r, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2);
+    const m = new THREE.Mesh(g, mat); m.scale.y = h / r; m.position.set(x, 0, z); m.castShadow = true; return m;
+  }
+  function minaret(x, z, h, mat) {
+    const g = new THREE.Group();
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 3, h, 10), mat); c.position.y = h / 2; c.castShadow = true; g.add(c);
+    const t = new THREE.Mesh(new THREE.ConeGeometry(3.2, 10, 10), mat); t.position.y = h + 5; g.add(t);
+    g.position.set(x, 0, z); return g;
+  }
+  const stone = new THREE.MeshLambertMaterial({ color: 0xf2ead8 });
+  const tileGreen = new THREE.MeshLambertMaterial({ color: 0x3f7f6a });
+  const brick = new THREE.MeshLambertMaterial({ color: 0xb8614a });
+  const lmMeshes = [];
+  for (const l of LANDMARKS) {
+    const [x, z] = toXZ(l.lon, l.lat);
+    const grp = new THREE.Group(); grp.position.set(x, 0, z);
+    if (l.kind === "sultan") {
+      // Sultanahmet: büyük kubbe + 6 minare + avlu
+      grp.add(domeMesh(0, 0, 36, 36, stone));
+      const base = new THREE.Mesh(new THREE.BoxGeometry(110, 14, 80), stone); base.position.y = 7; base.castShadow = true; grp.add(base);
+      for (const [mx, mz] of [[-60, -42], [60, -42], [-60, 42], [60, 42], [-70, 0], [70, 0]]) grp.add(minaret(mx, mz, 62, stone));
+    } else if (l.kind === "ayasofya") {
+      grp.add(domeMesh(0, 0, 30, 46, stone));
+      grp.add(minaret(-48, -26, 60, stone)); grp.add(minaret(48, 26, 58, stone));
+      const base = new THREE.Mesh(new THREE.BoxGeometry(90, 18, 70), stone); base.position.y = 9; base.castShadow = true; grp.add(base);
+    } else if (l.kind === "suleymaniye") {
+      grp.add(domeMesh(0, 0, 32, 42, stone));
+      grp.add(minaret(-46, -20, 56, stone)); grp.add(minaret(46, -20, 56, stone));
+      grp.add(minaret(-46, 26, 56, stone)); grp.add(minaret(46, 26, 56, stone));
+    } else if (l.kind === "saray") {
+      // Topkapı: avlu duvarları ve kubbeli köşkler (basitleştirilmiş)
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(160, 12, 120), brick); wall.position.y = 6; wall.castShadow = true; grp.add(wall);
+      const k = new THREE.Mesh(new THREE.BoxGeometry(60, 20, 40), tileGreen); k.position.set(-20, 16, 0); grp.add(k);
+    } else if (l.kind === "carsi") {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(120, 14, 110), brick); b.position.y = 7; b.castShadow = true; grp.add(b);
+    } else if (l.kind === "kopru") {
+      // Galata Köprüsü: Haliç'i geçen şerit (kuzey-güney değil, doğu-batı)
+      const br = new THREE.Mesh(new THREE.BoxGeometry(60, 3, 14), new THREE.MeshLambertMaterial({ color: 0x8a7a66 }));
+      br.position.set(0, 3, 0); grp.add(br);
+    }
+    scene.add(grp); lmMeshes.push({ l, grp, x, z });
+  }
+
+  // ---- Oyuncu ----
+  const player = { x: toXZ(28.9700, 41.0040)[0], z: toXZ(28.9700, 41.0040)[1], yaw: 0 };
+  const keys = {};
+  addEventListener("keydown", e => { keys[e.code] = true; });
+  addEventListener("keyup", e => { keys[e.code] = false; });
+  let dragging = false, lastX = 0, lastY = 0;
+  canvas.addEventListener("pointerdown", e => { dragging = true; lastX = e.clientX; lastY = e.clientY; });
+  addEventListener("pointerup", () => dragging = false);
+  addEventListener("pointermove", e => {
+    if (!dragging) return;
+    player.yaw -= (e.clientX - lastX) * .005; lastX = e.clientX; lastY = e.clientY;
+  });
+
+  const avatar = new THREE.Mesh(new THREE.CylinderGeometry(2, 2, 8, 8), new THREE.MeshLambertMaterial({ color: 0xe0523d }));
+  avatar.castShadow = true; scene.add(avatar);
+
+  const tag = document.getElementById("tag");
+  function resize() {
+    renderer.setSize(innerWidth, innerHeight);
+    camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  }
+  addEventListener("resize", resize);
+
+  let started = false;
+  document.getElementById("play").addEventListener("click", () => {
+    document.getElementById("start").style.display = "none";
+    started = true;
+  });
+
+  // ---- Döngü ----
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(.05, (now - last) / 1000); last = now;
+    if (started) {
+      const run = keys.ShiftLeft || keys.ShiftRight ? 2.2 : 1;
+      const sp = 60 * run * dt;
+      let fx = 0, fz = 0;
+      if (keys.KeyW || keys.ArrowUp) fz -= 1;
+      if (keys.KeyS || keys.ArrowDown) fz += 1;
+      if (keys.KeyA || keys.ArrowLeft) fx -= 1;
+      if (keys.KeyD || keys.ArrowRight) fx += 1;
+      if (fx || fz) {
+        const s = Math.hypot(fx, fz); fx /= s; fz /= s;
+        // kameranın baktığı yöne göre hareket
+        const cx = Math.sin(player.yaw), cz = Math.cos(player.yaw);
+        const dx = (fx * cz + fz * cx) * sp, dz = (-fx * cx + fz * cz) * sp;
+        const nx = player.x + dx, nz = player.z + dz;
+        if (inside(nx, nz) && edgeDist(nx, nz) > 2) { player.x = nx; player.z = nz; }
+        else if (inside(player.x + dx, player.z) && edgeDist(player.x + dx, player.z) > 2) player.x += dx;
+        else if (inside(player.x, player.z + dz) && edgeDist(player.x, player.z + dz) > 2) player.z += dz;
+        avatar.rotation.y = Math.atan2(dx, dz);
+      }
+      if (keys.ArrowLeft && !(keys.KeyA)) player.yaw += 0; // ok tuşları da yürütür
+      avatar.position.set(player.x, 4, player.z);
+      const dist = 110, pitch = .62;
+      camera.position.set(player.x - Math.sin(player.yaw) * dist * Math.cos(pitch), 40 + dist * Math.sin(pitch), player.z - Math.cos(player.yaw) * dist * Math.cos(pitch));
+      camera.lookAt(player.x, 6, player.z);
+      sun.position.set(player.x - 300, 500, player.z + 200); sun.target.position.set(player.x, 0, player.z);
+      if (!sun.target.parent) scene.add(sun.target);
+    }
+    renderer.render(scene, camera);
+    // landmark etiketleri
+    if (started) {
+      let shown = null;
+      for (const o of lmMeshes) {
+        const v = new THREE.Vector3(o.x, 40, o.z).project(camera);
+        if (v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1) continue;
+        if (!shown || Math.hypot(player.x - o.x, player.z - o.z) < Math.hypot(player.x - shown.x, player.z - shown.z)) shown = o;
+      }
+      if (shown && Math.hypot(player.x - shown.x, player.z - shown.z) < 420) {
+        const v = new THREE.Vector3(shown.x, 60, shown.z).project(camera);
+        tag.style.display = "block";
+        tag.style.left = ((v.x + 1) / 2 * innerWidth) + "px";
+        tag.style.top = ((1 - v.y) / 2 * innerHeight) + "px";
+        tag.textContent = shown.l.name;
+      } else tag.style.display = "none";
+    } else tag.style.display = "none";
+    requestAnimationFrame(frame);
+  }
+  resize();
+  requestAnimationFrame(frame);
+
+  // Bilgi: kaç bina yerleşti (hata ayıklama için)
+  window.__iy2 = { buildings: count, inside, player };
+})();
+</script>
+</body>
+</html>
