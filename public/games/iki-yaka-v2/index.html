@@ -725,22 +725,77 @@
   const CAR_COLORS = [0xb33025, 0x2b4a7a, 0x2a2a2e, 0xe8e4da, 0x4a6b55, 0xc9a23a, 0x8a3a5a, 0x6a6e74];
 
   // --- paylaşılan geometriler ---
-  const GEO = {
-    torso: new THREE.BoxGeometry(.42, .56, .24), head: new THREE.SphereGeometry(.12, 10, 8),
-    leg: new THREE.BoxGeometry(.16, .7, .16), arm: new THREE.BoxGeometry(.1, .52, .1),
-    cbody: new THREE.BoxGeometry(2.0, .62, 4.4), ccab: new THREE.BoxGeometry(1.86, .64, 2.1),
-    wheel: new THREE.CylinderGeometry(.46, .46, .34, 12), tbody: new THREE.BoxGeometry(2.5, 3.0, 15)
+  const rndi = n => Math.floor(rnd() * n);
+  const GEO = { wheel: new THREE.CylinderGeometry(.46, .46, .34, 12), tbody: new THREE.BoxGeometry(2.5, 3.0, 15) };
+  const bx = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+
+  // --- yaya parçaları (paylaşımlı) ---
+  const GP = {
+    pelvis: bx(.34, .22, .22), torso: bx(.4, .36, .23), chest: bx(.46, .18, .25),
+    neck: new THREE.CylinderGeometry(.055, .06, .1, 8), head: new THREE.SphereGeometry(.115, 12, 10),
+    hair: new THREE.SphereGeometry(.122, 12, 7, 0, PI * 2, 0, PI * .62),
+    cap: new THREE.CylinderGeometry(.13, .13, .07, 12), brim: bx(.3, .03, .16),
+    thigh: bx(.16, .66, .17), shoe: bx(.17, .1, .3), uarm: bx(.1, .5, .11), hand: new THREE.SphereGeometry(.06, 8, 6)
   };
+  const SKIN_MATS = [0xead0b4, 0xd9a77f, 0xc68a5e, 0x9c6b43].map(lam);
+  const HAIR_MATS = [0x241a12, 0x4a2f1e, 0x14140f, 0x6b5a45, 0x9a9a9a].map(lam);
+  const PANTS_MATS = [0x2c3a55, 0x3a3f45, 0x4a4036, 0x45321e, 0x1c1c20, 0x635b4e, 0x6b7280].map(lam);
+  const CAP_MATS = [0xb33025, 0x2b4a7a, 0x2f6b40, 0x222224, 0xd8c84a].map(lam);
+  const SHOE_MAT = lam(0x1a1a1a);
   function makePerson(shirtC) {
+    const sk = SKIN_MATS[rndi(SKIN_MATS.length)], hr = HAIR_MATS[rndi(HAIR_MATS.length)], pn = PANTS_MATS[rndi(PANTS_MATS.length)], sh = lam(shirtC);
     const g = new THREE.Group();
-    mesh(GEO.torso, lam(shirtC), 0, 1.16, 0, g);
-    mesh(GEO.head, ENT_SKIN, 0, 1.55, 0, g);
-    mesh(new THREE.SphereGeometry(.125, 10, 6, 0, PI * 2, 0, PI / 2), ENT_HAIR, 0, 1.57, 0, g);
-    const mk = (x, geo, mat, y) => { const p = new THREE.Group(); p.position.set(x, y, 0); g.add(p); mesh(geo, mat, 0, -(geo.parameters.height) / 2, 0, p); return p; };
-    const pants = lam(0x2c3a55), legL = mk(-.1, GEO.leg, pants, .72), legR = mk(.1, GEO.leg, pants, .72);
-    const armL = mk(-.26, GEO.arm, lam(shirtC), 1.42), armR = mk(.26, GEO.arm, lam(shirtC), 1.42);
+    mesh(GP.pelvis, pn, 0, .96, 0, g);
+    mesh(GP.torso, sh, 0, 1.2, 0, g);
+    mesh(GP.chest, sh, 0, 1.42, 0, g);
+    mesh(GP.neck, sk, 0, 1.56, 0, g);
+    mesh(GP.head, sk, 0, 1.66, 0, g);
+    if (rnd() < .22) { const cm = CAP_MATS[rndi(CAP_MATS.length)]; mesh(GP.cap, cm, 0, 1.72, 0, g); mesh(GP.brim, cm, 0, 1.7, .12, g); }
+    else mesh(GP.hair, hr, 0, 1.672, -.005, g);
+    const mk = (x, mat, y, yoff) => { const pv = new THREE.Group(); pv.position.set(x, y, 0); g.add(pv); mesh(GP.thigh, mat, 0, yoff, 0, pv); return pv; };
+    const legL = mk(-.09, pn, .98, -.33), legR = mk(.09, pn, .98, -.33);
+    mesh(GP.shoe, SHOE_MAT, 0, -.69, .06, legL); mesh(GP.shoe, SHOE_MAT, 0, -.69, .06, legR);
+    const ma = (x, y) => { const pv = new THREE.Group(); pv.position.set(x, y, 0); g.add(pv); mesh(GP.uarm, sh, 0, -.25, 0, pv); mesh(GP.hand, sk, 0, -.52, 0, pv); return pv; };
+    const armL = ma(-.26, 1.5), armR = ma(.26, 1.5);
     g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    g.scale.setScalar(.9 + rnd() * .18);
     scene.add(g); return { g, legL, legR, armL, armR };
+  }
+
+  // --- araba parçaları (paylaşımlı) ---
+  const CARG = {
+    body: bx(1.86, .5, 4.3), hood: bx(1.84, .3, 1.5), cab: bx(1.66, .58, 2.1), roof: bx(1.5, .46, 1.6),
+    wf: bx(1.5, .5, .06), wr: bx(1.5, .46, .06), ws: bx(.06, .44, 1.45),
+    bump: bx(1.92, .3, .26), fender: bx(2.02, .3, 1.0), head: bx(.48, .22, .08), tail: bx(.46, .2, .08),
+    mir: bx(.1, .11, .22), sign: bx(.48, .2, .66), plate: bx(.5, .16, .04)
+  };
+  const TIRE_GEO = new THREE.CylinderGeometry(.38, .38, .34, 16), HUB_GEO = new THREE.CylinderGeometry(.15, .15, .36, 8);
+  const GLASS_MAT = lam(0x1f2c38), DARK_MAT = lam(0x161619), HEAD_MAT = lam(0xfff3c4), TAIL_MAT = lam(0x8a1414), TIRE_MAT = lam(0x121212), HUB_MAT = lam(0xc2c6cc), PLATE_MAT = lam(0xe8e4d0);
+  function makeCar(bodyC, special, taxi) {
+    const g = new THREE.Group(), bm = lam(taxi ? 0xf3c518 : bodyC);
+    mesh(CARG.body, bm, 0, .62, 0, g);
+    mesh(CARG.hood, bm, 0, .9, 1.4, g);
+    mesh(CARG.cab, bm, 0, 1.18, -.3, g);
+    mesh(CARG.roof, bm, 0, 1.5, -.4, g);
+    mesh(CARG.fender, DARK_MAT, 0, .34, 1.35, g); mesh(CARG.fender, DARK_MAT, 0, .34, -1.35, g);
+    mesh(CARG.wf, GLASS_MAT, 0, 1.46, .66, g);
+    mesh(CARG.wr, GLASS_MAT, 0, 1.48, -1.18, g);
+    for (const sx of [-1, 1]) mesh(CARG.ws, GLASS_MAT, sx * .76, 1.48, -.4, g);
+    mesh(CARG.bump, DARK_MAT, 0, .5, 2.12, g); mesh(CARG.bump, DARK_MAT, 0, .5, -2.12, g);
+    mesh(CARG.plate, PLATE_MAT, 0, .5, 2.2, g); mesh(CARG.plate, PLATE_MAT, 0, .5, -2.2, g);
+    for (const sx of [-1, 1]) { mesh(CARG.head, HEAD_MAT, sx * .62, .78, 2.16, g); mesh(CARG.tail, TAIL_MAT, sx * .62, .82, -2.16, g); mesh(CARG.mir, DARK_MAT, sx * .98, 1.3, .5, g); }
+    for (const sx of [-1, 1]) for (const sz of [-1.35, 1.35]) {
+      const w = mesh(TIRE_GEO, TIRE_MAT, sx * .93, .38, sz, g); w.rotation.z = PI / 2;
+      const h = mesh(HUB_GEO, HUB_MAT, sx * .93, .38, sz, g); h.rotation.z = PI / 2;
+    }
+    if (taxi) { mesh(CARG.sign, DARK_MAT, 0, 1.84, -.4, g); mesh(bx(.4, .14, .22), lam(0xf3c518), 0, 1.86, -.12, g); mesh(bx(1.88, .14, .5), lam(0x222224), 0, .62, .1, g); }
+    if (special) {
+      mesh(bx(.3, .04, 3.8), lam(0xf4efe6), 0, .88, -.1, g);               // beyaz yarış şeridi
+      mesh(bx(1.7, .07, .42), lam(0x15151a), 0, 1.78, -1.78, g);           // spoiler
+      for (const sx of [-1, 1]) mesh(bx(.1, .32, .1), lam(0x15151a), sx * .64, 1.62, -1.78, g);
+    }
+    g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    scene.add(g); return g;
   }
   function makeCar(bodyC, special) {
     const g = new THREE.Group(), bm = lam(bodyC);
@@ -785,7 +840,8 @@
   const vehicles = [];
   for (let k = 0; k < 26; k++) {
     const r = DRIVE_ROADS[k % DRIVE_ROADS.length];
-    const g = makeCar(CAR_COLORS[Math.floor(rnd() * CAR_COLORS.length)]);
+    const taxi = rnd() < .22;
+    const g = makeCar(taxi ? 0 : CAR_COLORS[Math.floor(rnd() * CAR_COLORS.length)], false, taxi);
     vehicles.push({ g, pts: r.pts, i: Math.floor(rnd() * (r.pts.length - 1)), t: rnd(), dir: rnd() < .5 ? 1 : -1, lane: (rnd() < .5 ? 1 : -1) * (r.w * .22), sp: 7 + rnd() * 6, yb: .1 });
   }
 
