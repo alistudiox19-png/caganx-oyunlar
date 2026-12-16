@@ -26,7 +26,7 @@
 <div id="hud">
   <b>İki Yaka v2</b> · Tarihi Yarımada<br>
   <b>WASD</b> yürü · <b>Shift</b> koş · <b>Fare sürükle</b> kamera<br>
-  <b>Tekerlek</b> yakınlaş/uzaklaş · <b>Q/E</b> kamerayı döndür
+  <b>Tekerlek</b> yakınlaş/uzaklaş · <b>Q/E</b> kamera · <b>F</b> arabaya bin
 </div>
 <div id="place">Sultanahmet</div>
 <canvas id="mini" width="440" height="300"></canvas>
@@ -121,7 +121,10 @@
     { name: "Atatürk Bulvarı", w: 22, ll: [[28.9590, 41.0198], [28.9575, 41.0160], [28.9562, 41.0130], [28.9550, 41.0100], [28.9542, 41.0050], [28.9540, 41.0003]] },
     { name: "Süleymaniye Caddesi", w: 9, ll: [[28.9640, 41.0096], [28.9632, 41.0130], [28.9640, 41.0150], [28.9655, 41.0172]] },
     { name: "Küçük Ayasofya Caddesi", w: 9, ll: [[28.9765, 41.0042], [28.9740, 41.0033], [28.9715, 41.0024], [28.9690, 41.0016]] },
-    { name: "Uzunçarşı", w: 8, ll: [[28.9680, 41.0115], [28.9688, 41.0140], [28.9695, 41.0165]] }
+    { name: "Uzunçarşı", w: 8, ll: [[28.9680, 41.0115], [28.9688, 41.0140], [28.9695, 41.0165]] },
+    { name: "Yerebatan Caddesi", w: 10, ll: [[28.9790, 41.0083], [28.9800, 41.0092], [28.9810, 41.0098]] },
+    { name: "Prof. K. İ. Gürkan Cd.", w: 10, ll: [[28.9745, 41.0084], [28.9742, 41.0100], [28.9740, 41.0118]] },
+    { name: "Hüdavendigar Cd.", w: 11, ll: [[28.9760, 41.0150], [28.9772, 41.0138], [28.9780, 41.0120]] }
   ];
   for (const r of ROADS) r.pts = r.ll.map(([lo, la]) => toXZ(lo, la));
 
@@ -187,7 +190,7 @@
   scene.fog = new THREE.Fog(0xb9d2e4, 250, 2200);
   const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.2, 5000);
 
-  scene.add(new THREE.HemisphereLight(0xe4eeff, 0x8a7558, 0.8));
+  const hemi = new THREE.HemisphereLight(0xe4eeff, 0x8a7558, 0.8); scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xffe6c2, 0.95);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -565,6 +568,11 @@
   // BİNALAR: tek parça birleştirilmiş geometri (hızlı çizim)
   // Cepheler krem/hardal/açık pembe, çatılar kiremit kırmızısı kırma çatı
   // ============================================================
+  const NIGHT_MATS = [];
+  const winGlow = canvasTex(64, 64, (c, w, h) => {
+    c.fillStyle = "#000"; c.fillRect(0, 0, w, h);
+    c.fillStyle = Math.random() < .5 ? "#ffd27a" : "#2a2418"; c.fillRect(20, 15, 24, 34);
+  });
   const winTex = canvasTex(64, 64, (c, w, h) => {
     c.fillStyle = "#fff"; c.fillRect(0, 0, w, h);
     c.fillStyle = "#e9e4da"; c.fillRect(0, 58, w, 6);                 // kat silmesi
@@ -634,7 +642,9 @@
     wg.setAttribute("uv", new THREE.Float32BufferAttribute(W_UV, 2));
     wg.setAttribute("color", new THREE.Float32BufferAttribute(W_COL, 3));
     wg.computeVertexNormals();
-    const wm = new THREE.Mesh(wg, new THREE.MeshLambertMaterial({ map: winTex, vertexColors: true, side: THREE.DoubleSide }));
+    const wmat = new THREE.MeshLambertMaterial({ map: winTex, vertexColors: true, side: THREE.DoubleSide, emissive: 0xffce7a, emissiveMap: winGlow, emissiveIntensity: 0 });
+    NIGHT_MATS.push(wmat);
+    const wm = new THREE.Mesh(wg, wmat);
     wm.castShadow = wm.receiveShadow = true; wm.frustumCulled = false; scene.add(wm);
     const rg = new THREE.BufferGeometry();
     rg.setAttribute("position", new THREE.Float32BufferAttribute(R_POS, 3));
@@ -677,6 +687,167 @@
   }
 
   // ============================================================
+  // TRAFİK, YAYALAR, TRAMVAY, GECE-GÜNDÜZ, ÖZEL ARABA
+  // ============================================================
+  const ENT_SKIN = lam(0xd9a77f), ENT_HAIR = lam(0x2a1d16);
+  const SHIRTS = [0xc8432f, 0x2f5fa0, 0x3a7a4a, 0xb08a2a, 0x7a4a8a, 0xcfcfcf, 0x394049, 0xa85a2a];
+  const CAR_COLORS = [0xb33025, 0x2b4a7a, 0x2a2a2e, 0xe8e4da, 0x4a6b55, 0xc9a23a, 0x8a3a5a, 0x6a6e74];
+
+  // --- paylaşılan geometriler ---
+  const GEO = {
+    torso: new THREE.BoxGeometry(.42, .56, .24), head: new THREE.SphereGeometry(.12, 10, 8),
+    leg: new THREE.BoxGeometry(.16, .7, .16), arm: new THREE.BoxGeometry(.1, .52, .1),
+    cbody: new THREE.BoxGeometry(2.0, .62, 4.4), ccab: new THREE.BoxGeometry(1.86, .64, 2.1),
+    wheel: new THREE.CylinderGeometry(.46, .46, .34, 12), tbody: new THREE.BoxGeometry(2.5, 3.0, 15)
+  };
+  function makePerson(shirtC) {
+    const g = new THREE.Group();
+    mesh(GEO.torso, lam(shirtC), 0, 1.16, 0, g);
+    mesh(GEO.head, ENT_SKIN, 0, 1.55, 0, g);
+    mesh(new THREE.SphereGeometry(.125, 10, 6, 0, PI * 2, 0, PI / 2), ENT_HAIR, 0, 1.57, 0, g);
+    const mk = (x, geo, mat, y) => { const p = new THREE.Group(); p.position.set(x, y, 0); g.add(p); mesh(geo, mat, 0, -(geo.parameters.height) / 2, 0, p); return p; };
+    const pants = lam(0x2c3a55), legL = mk(-.1, GEO.leg, pants, .72), legR = mk(.1, GEO.leg, pants, .72);
+    const armL = mk(-.26, GEO.arm, lam(shirtC), 1.42), armR = mk(.26, GEO.arm, lam(shirtC), 1.42);
+    g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    scene.add(g); return { g, legL, legR, armL, armR };
+  }
+  function makeCar(bodyC, special) {
+    const g = new THREE.Group(), bm = lam(bodyC);
+    mesh(GEO.cbody, bm, 0, .78, 0, g);
+    mesh(GEO.ccab, bm, 0, 1.4, -.15, g);
+    const glass = lam(0x2a3a4a);
+    mesh(new THREE.BoxGeometry(1.7, .54, .08), glass, 0, 1.42, .95, g);
+    mesh(new THREE.BoxGeometry(1.7, .54, .08), glass, 0, 1.42, -1.25, g);
+    for (const sx of [-1, 1]) mesh(new THREE.BoxGeometry(.08, .5, 2), glass, sx * .92, 1.42, -.15, g);
+    const wm = lam(0x141414);
+    for (const sx of [-1, 1]) for (const sz of [-1.4, 1.4]) { const w = mesh(GEO.wheel, wm, sx * .98, .46, sz, g); w.rotation.z = PI / 2; }
+    mesh(new THREE.BoxGeometry(1.7, .24, .1), lam(0xfff1c0), 0, .82, 2.21, g);
+    mesh(new THREE.BoxGeometry(1.7, .2, .1), lam(0x7a1414), 0, .86, -2.21, g);
+    if (special) {                                 // CaganX arabası: kırmızı, beyaz şerit ve spoiler
+      mesh(new THREE.BoxGeometry(.34, .04, 4.2), lam(0xf4efe6), 0, 1.11, -.1, g);
+      mesh(new THREE.BoxGeometry(1.9, .08, .5), lam(0x1a1a1e), 0, 1.5, -2.0, g);
+      for (const sx of [-1, 1]) mesh(new THREE.BoxGeometry(.12, .4, .12), lam(0x1a1a1e), sx * .7, 1.3, -2.0, g);
+    }
+    g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    scene.add(g); return g;
+  }
+
+  // yoldaki konumu arc-length ile ilerlet; sağ şeride kaydır
+  function stepAlong(o, dt) {
+    let rem = o.sp * dt, guard = 0;
+    while (rem > 0 && guard++ < 50) {
+      const j = o.i + o.dir;
+      if (j < 0 || j >= o.pts.length) { o.dir = -o.dir; continue; }
+      const a = o.pts[o.i], b = o.pts[j], segL = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, need = (1 - o.t) * segL;
+      if (rem < need) { o.t += rem / segL; rem = 0; } else { rem -= need; o.i = j; o.t = 0; }
+    }
+    const j = Math.max(0, Math.min(o.pts.length - 1, o.i + o.dir)), a = o.pts[o.i], b = o.pts[j];
+    let hx = b[0] - a[0], hz = b[1] - a[1]; const L = Math.hypot(hx, hz) || 1; hx /= L; hz /= L;
+    const px = a[0] + (b[0] - a[0]) * o.t - hz * o.lane, pz = a[1] + (b[1] - a[1]) * o.t + hx * o.lane;
+    o.g.position.set(px, groundH(px, pz) + (o.yb || 0), pz);
+    o.g.rotation.y = Math.atan2(hx, hz);
+    return { hx, hz };
+  }
+
+  // --- trafik arabaları: sürülebilir caddelerde ---
+  const DRIVE_ROADS = ROADS.filter(r => r.w >= 11 && r.name !== "Kennedy Caddesi").concat([ROADS.find(r => r.name === "Kennedy Caddesi")]);
+  const vehicles = [];
+  for (let k = 0; k < 26; k++) {
+    const r = DRIVE_ROADS[k % DRIVE_ROADS.length];
+    const g = makeCar(CAR_COLORS[Math.floor(rnd() * CAR_COLORS.length)]);
+    vehicles.push({ g, pts: r.pts, i: Math.floor(rnd() * (r.pts.length - 1)), t: rnd(), dir: rnd() < .5 ? 1 : -1, lane: (rnd() < .5 ? 1 : -1) * (r.w * .22), sp: 7 + rnd() * 6, yb: .1 });
+  }
+
+  // --- tramvay: Eminönü → Sultanahmet → Beyazıt (Alemdar ters + Divanyolu) ---
+  const TRAM_PTS = ROADS.find(r => r.name === "Alemdar Caddesi").pts.slice().reverse().concat(ROADS.find(r => r.name === "Divanyolu").pts.slice(1));
+  const trams = [];
+  for (let c = 0; c < 3; c++) {
+    const g = new THREE.Group();
+    mesh(GEO.tbody, lam(0xd23b2e), 0, 1.9, 0, g);
+    mesh(new THREE.BoxGeometry(2.52, 1.2, 15.2), lam(0xf0ece3), 0, 2.9, 0, g);
+    mesh(new THREE.BoxGeometry(2.4, 1.0, 14), lam(0x24303c), 0, 2.9, 0, g);
+    for (let w = -6; w <= 6; w += 3) for (const sx of [-1, 1]) { const wl = mesh(GEO.wheel, lam(0x111), sx * 1.1, .5, w, g); wl.rotation.z = PI / 2; }
+    mesh(new THREE.BoxGeometry(.1, 2.2, .1), lam(0x333), 0, 4.1, 2, g);
+    g.traverse(o => { if (o.isMesh) o.castShadow = true; }); scene.add(g);
+    trams.push({ g, pts: TRAM_PTS, i: 2 + c * 2, t: 0, dir: 1, lane: 1.4, sp: 8, yb: .3 });
+  }
+
+  // --- yayalar: kaldırımlarda ve meydanlarda ---
+  const npcs = [];
+  for (let k = 0; k < 44; k++) {
+    const r = ROADS[k % ROADS.length], pr = makePerson(SHIRTS[Math.floor(rnd() * SHIRTS.length)]);
+    npcs.push({ ...pr, pts: r.pts, i: Math.floor(rnd() * (r.pts.length - 1)), t: rnd(), dir: rnd() < .5 ? 1 : -1, lane: (rnd() < .5 ? 1 : -1) * (r.w / 2 + 1.6 + rnd() * 1.5), sp: 1.1 + rnd() * .7, ph: rnd() * 6 });
+  }
+
+  // --- özel araba: CaganX (başlangıç noktasının yanında) ---
+  const _psp = P(28.9779, 41.0072), CAR_SPAWN = { x: _psp.x + 3.5, z: _psp.z + 1.5 };
+  const myCar = makeCar(0xc62828, true);
+  myCar.position.set(CAR_SPAWN.x, groundH(CAR_SPAWN.x, CAR_SPAWN.z) + .1, CAR_SPAWN.z);
+  myCar.userData = { v: 0, h: QIBLA_FRONT };
+  myCar.rotation.y = QIBLA_FRONT;
+  LMS.push({ name: "CaganX Arabası (F ile bin)", x: CAR_SPAWN.x, z: CAR_SPAWN.z, h: 6 });
+
+  // --- gece-gündüz ---
+  const COL_DAYSKY = new THREE.Color(0xaecde4), COL_NIGHTSKY = new THREE.Color(0x0b1626), COL_DUSK = new THREE.Color(0xe7a35a);
+  const COL_SUNDAY = new THREE.Color(0xffe6c2), COL_SUNSET = new THREE.Color(0xff9a4a);
+  let tod = 0.40;                                   // 0=gece yarısı, .25 gün doğumu, .5 öğle
+  const _c = new THREE.Color();
+  function updateWorld(dt, now) {
+    tod = (tod + dt / 240) % 1;                      // ~4 dk tam döngü
+    const ang = (tod - 0.25) * PI * 2, e = Math.sin(ang);
+    const day = Math.max(0, Math.min(1, (e + 0.10) / 0.28));
+    const horizon = Math.max(0, 1 - Math.abs(e) / 0.22);
+    const px = player.x, pz = player.z, py = player.y;
+    sun.position.set(px + Math.cos(ang) * 400, py + Math.max(20, e * 520), pz - 180 - Math.sin(ang) * 120);
+    sun.target.position.set(px, py, pz);
+    sun.intensity = 0.1 + day * 0.95;
+    sun.color.copy(COL_SUNDAY).lerp(COL_SUNSET, horizon);
+    hemi.intensity = 0.22 + day * 0.62;
+    _c.copy(COL_NIGHTSKY).lerp(COL_DAYSKY, day).lerp(COL_DUSK, horizon * 0.55 * (1 - day * 0.3));
+    scene.background.copy(_c); scene.fog.color.copy(_c);
+    const glow = (1 - day) * 0.9;
+    for (const m of NIGHT_MATS) m.emissiveIntensity = glow;
+    for (const v of vehicles) stepAlong(v, dt);
+    for (const t of trams) stepAlong(t, dt);
+    for (const n of npcs) {
+      const h = stepAlong(n, dt); n.ph += dt * n.sp * 3.1;
+      const s = Math.sin(n.ph) * .5; n.legL.rotation.x = s; n.legR.rotation.x = -s; n.armL.rotation.x = -s * .8; n.armR.rotation.x = s * .8;
+    }
+  }
+
+  // --- özel arabayı sür ---
+  const driveState = { in: false };
+  function enterCar() {
+    if (Math.hypot(player.x - myCar.position.x, player.z - myCar.position.z) > 6) return;
+    driveState.in = true; avatar.visible = false; cam.tDist = 13; cam.pitch = .33;
+  }
+  function exitCar() {
+    driveState.in = false; avatar.visible = true;
+    player.x = myCar.position.x + Math.cos(myCar.userData.h) * 2.6; player.z = myCar.position.z - Math.sin(myCar.userData.h) * 2.6;
+    player.y = groundH(player.x, player.z); cam.tDist = 7;
+  }
+  function updateDrive(dt) {
+    const accel = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
+    const steer = (keys.KeyA || keys.ArrowLeft ? 1 : 0) - (keys.KeyD || keys.ArrowRight ? 1 : 0);
+    const top = (keys.ShiftLeft || keys.ShiftRight) ? 32 : 17;
+    const u = myCar.userData;
+    u.v += accel * 28 * dt; u.v *= (1 - dt * 1.3); u.v = Math.max(-top * .5, Math.min(top, u.v));
+    if (Math.abs(u.v) > .2) u.h += steer * dt * 1.5 * (u.v > 0 ? 1 : -1) * Math.min(1, Math.abs(u.v) / 4);
+    const nx = myCar.position.x + Math.sin(u.h) * u.v * dt, nz = myCar.position.z + Math.cos(u.h) * u.v * dt;
+    if (inside(nx, nz) && nx > X_W && coastDist(nx, nz) > 2 && !solidAt(nx, nz, 1.3)) { myCar.position.x = nx; myCar.position.z = nz; }
+    else u.v = 0;
+    myCar.position.y = groundH(myCar.position.x, myCar.position.z) + .1; myCar.rotation.y = u.h;
+    player.x = myCar.position.x; player.z = myCar.position.z; player.y = myCar.position.y;
+    if (keys.KeyQ) cam.tYaw += 1.8 * dt; if (keys.KeyE) cam.tYaw -= 1.8 * dt;
+    cam.yaw += angDiff(u.h + PI, cam.yaw) * Math.min(1, dt * 6);
+    cam.dist += (cam.tDist - cam.dist) * Math.min(1, dt * 6);
+    const d = cam.dist, ty = myCar.position.y + 2.2;
+    const want = v3.set(myCar.position.x - Math.sin(cam.yaw) * d * Math.cos(cam.pitch), ty + d * Math.sin(cam.pitch), myCar.position.z - Math.cos(cam.yaw) * d * Math.cos(cam.pitch));
+    if (inside(want.x, want.z)) want.y = Math.max(want.y, groundH(want.x, want.z) + .6);
+    camera.position.lerp(want, Math.min(1, dt * 8)); camera.lookAt(myCar.position.x, ty, myCar.position.z);
+  }
+
+  // ============================================================
   // OYUNCU: basit insan figürü, yürüme salınımı
   // ============================================================
   const avatar = new THREE.Group(); scene.add(avatar);
@@ -694,7 +865,7 @@
   const player = { x: sp0.x, z: sp0.z, y: groundH(sp0.x, sp0.z), face: QIBLA_FRONT + PI, phase: 0 };
   const cam = { yaw: player.face, tYaw: player.face, pitch: .32, dist: 7, tDist: 7 };
   const keys = {};
-  addEventListener("keydown", e => { keys[e.code] = true; if (e.code === "Space" || e.code.startsWith("Arrow")) e.preventDefault(); });
+  addEventListener("keydown", e => { keys[e.code] = true; if (e.code === "KeyF") (driveState.in ? exitCar() : enterCar()); if (e.code === "Space" || e.code.startsWith("Arrow")) e.preventDefault(); });
   addEventListener("keyup", e => { keys[e.code] = false; });
   addEventListener("blur", () => { for (const k in keys) keys[k] = false; });
   let dragging = false, lastX = 0, lastY = 0;
@@ -747,7 +918,9 @@
   let last = performance.now(), placeT = 0;
   function frame(now) {
     const dt = Math.min(.05, (now - last) / 1000); last = now;
-    if (started) {
+    if (started) updateWorld(dt, now);
+    if (started && driveState.in) updateDrive(dt);
+    if (started && !driveState.in) {
       if (keys.KeyQ) cam.tYaw += 1.8 * dt;
       if (keys.KeyE) cam.tYaw -= 1.8 * dt;
       cam.yaw += angDiff(cam.tYaw, cam.yaw) * Math.min(1, dt * 10);
@@ -816,7 +989,7 @@
   }
   resize();
   requestAnimationFrame(frame);
-  window.__iy2 = { buildings: nBld, inside, player, cam, landmarks: LMS.length };
+  window.__iy2 = { buildings: nBld, inside, player, cam, landmarks: LMS.length, drive: driveState, setTod: v => { tod = v; }, enterCar, vehicles, trams, npcs };
 })();
 </script>
 </body>
