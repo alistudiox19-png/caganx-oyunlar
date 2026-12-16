@@ -329,8 +329,9 @@ function bootGame() {
     if (x < 0) {
       if (z < -185) return "Ortaköy";
       if (z < -85) return "Beşiktaş";
-      if (z < HALIC.z0) return "Karaköy";
+      if (z < HALIC.z0) return x < -58 ? "Beyoğlu" : "Karaköy";   // içeride Beyoğlu, kıyıda Karaköy
       if (z <= HALIC.z1) return "Galata Köprüsü";
+      if (x < -58 && z < 120) return "Balat";                      // Haliç'in güneybatısı, renkli evler
       return z > 130 ? "Sultanahmet" : "Eminönü";
     }
     if (z < -185) return "Beylerbeyi";
@@ -340,7 +341,7 @@ function bootGame() {
   }
   const visited = new Set();
   let cypressRowsLater = [];
-  const DISTRICT_SUB = { "Ortaköy": "Avrupa yakası", "Sultanahmet": "Tarihi yarımada", "Beylerbeyi": "Asya yakası", "Moda": "Asya yakası", "Havalimanı": "Asya yakası", "Beşiktaş": "Avrupa yakası", "Karaköy": "Avrupa yakası", "Eminönü": "Tarihi yarımada", "Galata Köprüsü": "Haliç", "Üsküdar": "Asya yakası", "Kadıköy": "Asya yakası", "Boğaz": "vapurda" };
+  const DISTRICT_SUB = { "Ortaköy": "Avrupa yakası", "Beyoğlu": "Avrupa yakası", "Balat": "Tarihi yarımada", "Sultanahmet": "Tarihi yarımada", "Beylerbeyi": "Asya yakası", "Moda": "Asya yakası", "Havalimanı": "Asya yakası", "Beşiktaş": "Avrupa yakası", "Karaköy": "Avrupa yakası", "Eminönü": "Tarihi yarımada", "Galata Köprüsü": "Haliç", "Üsküdar": "Asya yakası", "Kadıköy": "Asya yakası", "Boğaz": "vapurda" };
 
   // ============================================================
   // RENDERER, SAHNE, IŞIK
@@ -758,6 +759,8 @@ function bootGame() {
   // BİNALAR
   // ============================================================
   const PAL = {
+    "Beyoğlu": [0xe6d7c3, 0xd9c4a8, 0xc9b59a, 0xf0e4d2, 0xb7a18a, 0xdcc7b0],
+    "Balat": [0xd9826b, 0xe0b96a, 0x7fa7b8, 0xc8704f, 0x8fb37a, 0xe7d3b0],
     "Karaköy": [0xc9a77c, 0xb98b62, 0xd8c3a0, 0x9d7a5e, 0xe0d2b4, 0xa86b4f],
     "Kadıköy": [0xe8b4a0, 0xb7cfc4, 0xf0d9a8, 0xc9b8d8, 0xe9e2d0, 0x9cc0d6],
     "Beşiktaş": [0xeae6dc, 0xd7d2c4, 0xc4cdd3, 0xe2d6bf, 0xb9b2a5, 0xdcc9b0],
@@ -769,6 +772,8 @@ function bootGame() {
     "Moda": [0xf0c8b8, 0xc8dcd0, 0xf4e0b0, 0xd0c4e0, 0xf2ece0, 0xb0cce0]
   };
   const STYLE = {
+    "Beyoğlu": { hMin: 5, hVar: 7, roof: .6, bay: .3 },
+    "Balat": { hMin: 2.5, hVar: 2.5, roof: .9, han: .6 },
     "Karaköy": { hMin: 4, hVar: 8, roof: .5, bay: .4 },
     "Kadıköy": { hMin: 6, hVar: 9, balcony: .5, tank: .4 },
     "Beşiktaş": { hMin: 7, hVar: 10, balcony: .3, tank: .3 },
@@ -3235,7 +3240,7 @@ function bootGame() {
     c.fillStyle = "#c8bca6";
     colliders.forEach(b => { const [x, y] = toBase(b.minX, b.minZ); c.fillRect(x, y, (b.maxX - b.minX) * MMS, (b.maxZ - b.minZ) * MMS); });
     c.font = "bold 22px Rubik, sans-serif"; c.textAlign = "center"; c.lineWidth = 4; c.strokeStyle = "rgba(14,22,32,.8)"; c.fillStyle = "#f3efe6";
-    [["ORTAKÖY", -65, -225], ["BEŞİKTAŞ", -65, -125], ["KARAKÖY", -65, -30], ["EMİNÖNÜ", -40, 100], ["SULTANAHMET", -72, 178], ["BEYLERBEYİ", 65, -225], ["ÜSKÜDAR", 65, -30], ["KADIKÖY", 65, 90], ["MODA", 65, 172], ["HAVALİMANI", 70, 240]].forEach(([t, x, z]) => {
+    [["ORTAKÖY", -65, -225], ["BEYOĞLU", -84, -72], ["BALAT", -84, 74], ["BEŞİKTAŞ", -65, -125], ["KARAKÖY", -65, -30], ["EMİNÖNÜ", -40, 100], ["SULTANAHMET", -72, 178], ["BEYLERBEYİ", 65, -225], ["ÜSKÜDAR", 65, -30], ["KADIKÖY", 65, 90], ["MODA", 65, 172], ["HAVALİMANI", 70, 240]].forEach(([t, x, z]) => {
       const [a, b] = toBase(x, z); c.strokeText(t, a, b); c.fillText(t, a, b);
     });
   }
