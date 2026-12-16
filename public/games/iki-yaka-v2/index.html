@@ -197,17 +197,33 @@
   }
 
   // ---- Oyuncu ----
-  const player = { x: toXZ(28.9700, 41.0040)[0], z: toXZ(28.9700, 41.0040)[1], yaw: 0 };
+  const sp0 = toXZ(28.9700, 41.0040);
+  const player = { x: sp0[0], z: sp0[1], face: 0 };          // face: karakterin baktığı açı
+  const cam = { yaw: 0, pitch: .55, dist: 110, tYaw: 0, tDist: 110 }; // kamera: yaw, eğim, mesafe (yumuşak takip)
   const keys = {};
-  addEventListener("keydown", e => { keys[e.code] = true; });
-  addEventListener("keyup", e => { keys[e.code] = false; });
-  let dragging = false, lastX = 0, lastY = 0;
-  canvas.addEventListener("pointerdown", e => { dragging = true; lastX = e.clientX; lastY = e.clientY; });
-  addEventListener("pointerup", () => dragging = false);
-  addEventListener("pointermove", e => {
-    if (!dragging) return;
-    player.yaw -= (e.clientX - lastX) * .005; lastX = e.clientX; lastY = e.clientY;
+  addEventListener("keydown", e => {
+    keys[e.code] = true;
+    if (e.code === "Space" || e.code.startsWith("Arrow")) e.preventDefault();
   });
+  addEventListener("keyup", e => { keys[e.code] = false; });
+  addEventListener("blur", () => { for (const k in keys) keys[k] = false; });
+
+  // Fare: basılı tutup sürükleyerek kamerayı döndür (yatay: yön, dikey: eğim)
+  let dragging = false, lastX = 0, lastY = 0;
+  canvas.addEventListener("pointerdown", e => { dragging = true; lastX = e.clientX; lastY = e.clientY; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener("pointerup", () => dragging = false);
+  canvas.addEventListener("pointercancel", () => dragging = false);
+  canvas.addEventListener("pointermove", e => {
+    if (!dragging) return;
+    cam.tYaw -= (e.clientX - lastX) * .006;
+    cam.pitch = Math.max(.2, Math.min(1.2, cam.pitch + (e.clientY - lastY) * .004));
+    lastX = e.clientX; lastY = e.clientY;
+  });
+  // Tekerlek: yakınlaştır / uzaklaştır
+  canvas.addEventListener("wheel", e => {
+    e.preventDefault();
+    cam.tDist = Math.max(45, Math.min(220, cam.tDist + e.deltaY * .08));
+  }, { passive: false });
 
   const avatar = new THREE.Mesh(new THREE.CylinderGeometry(2, 2, 8, 8), new THREE.MeshLambertMaterial({ color: 0xe0523d }));
   avatar.castShadow = true; scene.add(avatar);
@@ -225,34 +241,51 @@
     started = true;
   });
 
+  const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+
   // ---- Döngü ----
   let last = performance.now();
   function frame(now) {
     const dt = Math.min(.05, (now - last) / 1000); last = now;
     if (started) {
-      const run = keys.ShiftLeft || keys.ShiftRight ? 2.2 : 1;
-      const sp = 60 * run * dt;
-      let fx = 0, fz = 0;
-      if (keys.KeyW || keys.ArrowUp) fz -= 1;
-      if (keys.KeyS || keys.ArrowDown) fz += 1;
-      if (keys.KeyA || keys.ArrowLeft) fx -= 1;
-      if (keys.KeyD || keys.ArrowRight) fx += 1;
-      if (fx || fz) {
-        const s = Math.hypot(fx, fz); fx /= s; fz /= s;
-        // kameranın baktığı yöne göre hareket
-        const cx = Math.sin(player.yaw), cz = Math.cos(player.yaw);
-        const dx = (fx * cz + fz * cx) * sp, dz = (-fx * cx + fz * cz) * sp;
-        const nx = player.x + dx, nz = player.z + dz;
-        if (inside(nx, nz) && edgeDist(nx, nz) > 2) { player.x = nx; player.z = nz; }
+      // Kamera açısı ve mesafesi yumuşak geçiş
+      if (keys.KeyQ) cam.tYaw += 1.8 * dt;
+      if (keys.KeyE) cam.tYaw -= 1.8 * dt;
+      cam.yaw += angDiff(cam.tYaw, cam.yaw) * Math.min(1, dt * 10);
+      cam.dist += (cam.tDist - cam.dist) * Math.min(1, dt * 8);
+
+      // Kameraya göre yön: ileri = kameranın baktığı yön, sağ = ona dik
+      const fx = Math.sin(cam.yaw), fz = Math.cos(cam.yaw);
+      const rx = -fz, rz = fx;
+      let ix = 0, iz = 0;                                     // ileri (+1) / sağ (+1)
+      if (keys.KeyW || keys.ArrowUp) iz += 1;
+      if (keys.KeyS || keys.ArrowDown) iz -= 1;
+      if (keys.KeyD || keys.ArrowRight) ix += 1;
+      if (keys.KeyA || keys.ArrowLeft) ix -= 1;
+      if (ix || iz) {
+        let mx = fx * iz + rx * ix, mz = fz * iz + rz * ix;
+        const len = Math.hypot(mx, mz); mx /= len; mz /= len;
+        const speed = 60 * ((keys.ShiftLeft || keys.ShiftRight) ? 2 : 1) * dt;
+        const dx = mx * speed, dz = mz * speed;
+        // Duvara çarpınca kayarak ilerle (kıyıdan 2 m uzakta dur)
+        if (inside(player.x + dx, player.z + dz) && edgeDist(player.x + dx, player.z + dz) > 2) { player.x += dx; player.z += dz; }
         else if (inside(player.x + dx, player.z) && edgeDist(player.x + dx, player.z) > 2) player.x += dx;
         else if (inside(player.x, player.z + dz) && edgeDist(player.x, player.z + dz) > 2) player.z += dz;
-        avatar.rotation.y = Math.atan2(dx, dz);
+        // Karakter hareket yönüne döner
+        player.face += angDiff(Math.atan2(mx, mz), player.face) * Math.min(1, dt * 12);
       }
-      if (keys.ArrowLeft && !(keys.KeyA)) player.yaw += 0; // ok tuşları da yürütür
       avatar.position.set(player.x, 4, player.z);
-      const dist = 110, pitch = .62;
-      camera.position.set(player.x - Math.sin(player.yaw) * dist * Math.cos(pitch), 40 + dist * Math.sin(pitch), player.z - Math.cos(player.yaw) * dist * Math.cos(pitch));
-      camera.lookAt(player.x, 6, player.z);
+      avatar.rotation.y = player.face;
+
+      // Kamera: karakterin arkasında, yumuşak takip
+      const pitch = cam.pitch, d = cam.dist;
+      const target = new THREE.Vector3(player.x, 6, player.z);
+      const want = new THREE.Vector3(
+        player.x - Math.sin(cam.yaw) * d * Math.cos(pitch),
+        6 + d * Math.sin(pitch),
+        player.z - Math.cos(cam.yaw) * d * Math.cos(pitch));
+      camera.position.lerp(want, Math.min(1, dt * 10));
+      camera.lookAt(target);
       sun.position.set(player.x - 300, 500, player.z + 200); sun.target.position.set(player.x, 0, player.z);
       if (!sun.target.parent) scene.add(sun.target);
     }
