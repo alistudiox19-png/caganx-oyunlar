@@ -356,7 +356,7 @@ function bootGame() {
   renderer.toneMappingExposure = 1.15;
   const ANISO = Math.min(8, renderer.capabilities.getMaxAnisotropy() || 1);   // eğik açıda yol/zemin dokuları net kalsın
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(0x9fb4c4, 40, 170);
+  scene.fog = new THREE.Fog(0x9fb4c4, 62, 170);
   const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 500);
 
   const hemi = new THREE.HemisphereLight(0xcfe3ff, 0x40362c, 0.65);
@@ -2107,7 +2107,7 @@ function bootGame() {
     });
     if (on) { envTimer = 0; } else scene.environment = null;
     litOn = null; lastLampsOn = null;                          // gece malzemeleri yeniden seçilsin
-    if (gradePass) { gradePass.uniforms.sat.value = on ? 1.03 : 1.1; gradePass.uniforms.contrast.value = on ? 1.08 : 1.05; }
+    if (gradePass) { gradePass.uniforms.sat.value = on ? 1.06 : 1.14; gradePass.uniforms.contrast.value = on ? 1.11 : 1.09; }
   }
 
   // Kameraya uzak NPC, yaya, trafik ve araçlar çizilmez
@@ -2141,7 +2141,7 @@ function bootGame() {
   // ============================================================
   let composer = null, bloomPass = null, fxaaPass = null, gradePass = null;
   const GradeShader = {
-    uniforms: { tDiffuse: { value: null }, vignette: { value: .32 }, sat: { value: 1.1 }, contrast: { value: 1.05 }, warm: { value: .03 }, wet: { value: 0 }, seed: { value: 0 }, px: { value: new THREE.Vector2(1 / 1280, 1 / 720) } },
+    uniforms: { tDiffuse: { value: null }, vignette: { value: .32 }, sat: { value: 1.14 }, contrast: { value: 1.09 }, warm: { value: .03 }, wet: { value: 0 }, seed: { value: 0 }, px: { value: new THREE.Vector2(1 / 1280, 1 / 720) } },
     vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
     fragmentShader: `uniform sampler2D tDiffuse; uniform float vignette, sat, contrast, warm, wet, seed; uniform vec2 px; varying vec2 vUv;
       vec3 toSRGB(vec3 c){ c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0/2.4)) - .055, step(.0031308, c)); }
